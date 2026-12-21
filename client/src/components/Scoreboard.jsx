@@ -233,7 +233,9 @@ export default function Scoreboard({
                 : match?.status === 'upcoming'
                   ? 'Upcoming'
                   : 'CricketData'
-              : 'Simulated'}
+              : match?.source === 'simulator'
+                ? 'Simulated'
+                : 'Loading'}
           </span>
         </div>
 

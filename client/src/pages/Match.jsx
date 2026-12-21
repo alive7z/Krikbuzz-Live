@@ -15,8 +15,6 @@ import {
   patchBallCommentary,
 } from '../utils/matchState.js';
 
-const DEMO_MATCH_ID = 'demo';
-
 export const MATCH_TABS = [
   { id: 'live', label: 'Live', requiresAuth: false },
   { id: 'predict', label: 'Predict', requiresAuth: true },
@@ -163,18 +161,21 @@ export default function Match({
         throw new Error(body?.error || 'Could not load match data.');
       }
       const data = await res.json();
-      const demo =
-        (data.matches || []).find((m) => m.id === DEMO_MATCH_ID) ||
+      const activeMatch =
+        (data.matches || []).find((m) => m.source === 'cricketdata') ||
         data.matches?.[0] ||
         null;
 
-      if (!demo) {
-        throw new Error('Demo match is not seeded yet.');
+      if (!activeMatch) {
+        throw new Error('No live or recent match data available yet.');
       }
 
-      matchMetaRef.current = { cycle: demo.cycle ?? 1, innings: demo.innings ?? 1 };
-      setMatch(demo);
-      setInitialLastSeq((prev) => (prev === null ? demo.lastSeq ?? 0 : prev));
+      matchMetaRef.current = {
+        cycle: activeMatch.cycle ?? 1,
+        innings: activeMatch.innings ?? 1,
+      };
+      setMatch(activeMatch);
+      setInitialLastSeq((prev) => (prev === null ? activeMatch.lastSeq ?? 0 : prev));
     } catch (err) {
       setMatchError(err.message || 'Unable to load match data.');
     } finally {
@@ -182,16 +183,19 @@ export default function Match({
     }
   }, []);
 
+  const activeMatchId = match?.id ?? null;
+
   const fetchScorecard = useCallback(async () => {
+    if (!activeMatchId) return;
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/scorecard`);
+      const res = await fetch(`/api/matches/${encodeURIComponent(activeMatchId)}/scorecard`);
       if (!res.ok) return;
       const data = await res.json();
       setScorecard(data);
     } catch {
       // Non-fatal: scorecard refreshes again on next ball or reconnect.
     }
-  }, []);
+  }, [activeMatchId]);
 
   const fetchOtherMatches = useCallback(async () => {
     try {
@@ -210,9 +214,10 @@ export default function Match({
   }, []);
 
   const fetchLeaderboard = useCallback(async () => {
+    if (!activeMatchId) return;
     setLeaderboardError('');
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/leaderboard`);
+      const res = await fetch(`/api/matches/${encodeURIComponent(activeMatchId)}/leaderboard`);
       if (!res.ok) {
         setLeaderboardError('Could not load leaderboard.');
         return;
@@ -226,17 +231,20 @@ export default function Match({
     } finally {
       setLoadingLeaderboard(false);
     }
-  }, []);
+  }, [activeMatchId]);
 
   const fetchMyPredictions = useCallback(async () => {
-    if (!token) {
+    if (!token || !activeMatchId) {
       setMyPredictions([]);
       return;
     }
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/predictions/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(
+        `/api/matches/${encodeURIComponent(activeMatchId)}/predictions/me`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       if (res.status === 401) {
         onLogout?.();
         return;
@@ -249,12 +257,15 @@ export default function Match({
     } catch {
       // Non-fatal: user can still submit new predictions.
     }
-  }, [token, onLogout]);
+  }, [token, activeMatchId, onLogout]);
 
   const fetchChat = useCallback(async () => {
+    if (!activeMatchId) return;
     setChatError('');
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/chat?limit=50`);
+      const res = await fetch(
+        `/api/matches/${encodeURIComponent(activeMatchId)}/chat?limit=50`
+      );
       if (!res.ok) {
         setChatError('Could not load recent chat messages.');
         return;
@@ -274,15 +285,19 @@ export default function Match({
     } finally {
       setLoadingChat(false);
     }
-  }, []);
+  }, [activeMatchId]);
 
   useEffect(() => {
     fetchMatch();
-    fetchScorecard();
     fetchOtherMatches();
+  }, [fetchMatch, fetchOtherMatches]);
+
+  useEffect(() => {
+    if (!activeMatchId) return;
+    fetchScorecard();
     fetchLeaderboard();
     fetchChat();
-  }, [fetchMatch, fetchScorecard, fetchOtherMatches, fetchLeaderboard, fetchChat]);
+  }, [activeMatchId, fetchScorecard, fetchLeaderboard, fetchChat]);
 
   useEffect(() => {
     fetchMyPredictions();
@@ -415,9 +430,9 @@ export default function Match({
   }, [fetchMatch, fetchScorecard, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
-    matchId: DEMO_MATCH_ID,
+    matchId: activeMatchId,
     initialLastSeq,
-    enabled: initialLastSeq !== null,
+    enabled: Boolean(activeMatchId) && initialLastSeq !== null,
     onEvent: handleSocketEvent,
     onReconnect: handleReconnect,
   });
@@ -488,6 +503,7 @@ export default function Match({
     if (tabId === 'chat') {
       return (
         <Chat
+          matchId={activeMatchId}
           messages={messages}
           loading={loadingChat}
           error={chatError}
@@ -507,6 +523,7 @@ export default function Match({
     if (tabId === 'ask') {
       return (
         <Ask
+          matchId={activeMatchId}
           user={user}
           token={token}
           onOpenAuth={onOpenAuth}

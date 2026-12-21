@@ -5,7 +5,6 @@ import {
   normalizeTranscript,
 } from '../utils/voiceAsk.js';
 
-const DEMO_MATCH_ID = 'demo';
 const MAX_QUESTION_LENGTH = 300;
 const SAMPLE_QUESTIONS = [
   'Score',
@@ -45,6 +44,7 @@ function MicIcon({ listening }) {
 }
 
 export default function Ask({
+  matchId,
   user,
   token,
   onOpenAuth,
@@ -106,7 +106,7 @@ export default function Ask({
   const submitQuestion = useCallback(
     async (rawQuestion) => {
       const trimmed = String(rawQuestion ?? '').trim();
-      if (!trimmed || asking || !token) return;
+      if (!trimmed || asking || !token || !matchId) return;
 
       setAsking(true);
       setError('');
@@ -114,7 +114,7 @@ export default function Ask({
       setQuestion(trimmed);
 
       try {
-        const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/ask`, {
+        const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

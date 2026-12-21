@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
-const DEMO_MATCH_ID = 'demo';
 
 function getStatusBadge(pred) {
   if (pred.status === 'voided') {
@@ -152,7 +151,9 @@ export default function Predict({
     setSubmitting(true);
 
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/predictions`, {
+      const targetMatchId = match?.id;
+      if (!targetMatchId) return;
+      const res = await fetch(`/api/matches/${encodeURIComponent(targetMatchId)}/predictions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-const DEMO_MATCH_ID = 'demo';
 const MAX_MESSAGE_LENGTH = 280;
 const SHOW_COUNT_THRESHOLD = 220;
 
@@ -12,6 +11,7 @@ function formatTime(isoString) {
 }
 
 export default function Chat({
+  matchId,
   messages = [],
   loading = false,
   error: loadError = '',
@@ -36,14 +36,14 @@ export default function Chat({
 
   async function sendMessage() {
     const trimmed = text.trim();
-    if (!trimmed || sending || !token) return;
+    if (!trimmed || sending || !token || !matchId) return;
 
     setSending(true);
     setError('');
     setRetryable(false);
 
     try {
-      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/chat`, {
+      const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
