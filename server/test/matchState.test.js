@@ -5,6 +5,7 @@ import {
   computeReconnectDelay,
   getCurrentOverBalls,
   getInitialSince,
+  groupBallsByOver,
   mergeBalls,
   mergeChatMessage,
   patchBallCommentary,
@@ -137,5 +138,23 @@ describe('client matchState helpers', () => {
     expect(big).toHaveLength(MAX_CHAT_MESSAGES_IN_MEMORY);
     expect(big[0].id).toBe('id-11');
     expect(big.at(-1).id).toBe(`id-${MAX_CHAT_MESSAGES_IN_MEMORY + 10}`);
+  });
+
+  it('groupBallsByOver groups newest over first with accurate runs and wickets', () => {
+    expect(groupBallsByOver([])).toEqual([]);
+
+    const sample = [
+      { ...ball(1, 1, 1, 4), wicket: null },
+      { ...ball(2, 1, 1, 0), wicket: { kind: 'bowled', playerOut: 'A. Rao' } },
+      { ...ball(3, 1, 2, 6), wicket: null },
+      { ...ball(4, 1, 2, 1), wicket: null },
+    ];
+
+    const grouped = groupBallsByOver(sample);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]).toMatchObject({ key: '1:2', over: 2, runs: 7, wickets: 0 });
+    expect(grouped[0].balls.map((b) => b.seq)).toEqual([4, 3]);
+    expect(grouped[1]).toMatchObject({ key: '1:1', over: 1, runs: 4, wickets: 1 });
+    expect(grouped[1].balls.map((b) => b.seq)).toEqual([2, 1]);
   });
 });
