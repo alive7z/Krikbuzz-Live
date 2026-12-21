@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import app from './app.js';
+import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 
 let config;
@@ -9,6 +9,8 @@ try {
   console.error(`Startup failed: ${err.message}`);
   process.exit(1);
 }
+
+const app = createApp({ jwtSecret: config.jwtSecret });
 
 async function start() {
   try {
