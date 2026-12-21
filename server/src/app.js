@@ -1,5 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
+import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createMatchesRouter } from './routes/matches.js';
@@ -14,6 +15,7 @@ export function createApp({
   simulator = null,
   hub = null,
   chatRateLimitStore,
+  askRateLimitStore,
   aiGateway = null,
 } = {}) {
   const app = express();
@@ -22,6 +24,7 @@ export function createApp({
   app.locals.simulator = simulator;
   app.locals.hub = hub;
   app.locals.chatRateLimitStore = chatRateLimitStore ?? null;
+  app.locals.askRateLimitStore = askRateLimitStore ?? null;
   app.locals.aiGateway = aiGateway;
 
   app.disable('x-powered-by');
@@ -46,6 +49,7 @@ export function createApp({
 
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
   app.use('/api/matches', createMatchesRouter());
+  app.use('/api/matches', createAskRouter({ requireAuth, askRateLimitStore, aiGateway }));
   app.use('/api/matches', createChatRouter({ requireAuth, chatRateLimitStore, aiGateway }));
   app.use('/api/matches', createPredictionsRouter({ requireAuth }));
   app.use('/api/matches', createSimulateRouter({ requireAuth }));
