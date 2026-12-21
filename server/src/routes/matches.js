@@ -9,6 +9,7 @@ import {
   computeScorecard,
   getScoreSummary,
 } from '../domain/stats.js';
+import { computeWinProbability } from '../domain/winProbability.js';
 import { fetchScorecardForMatch } from '../live/cricketDataSync.js';
 
 const STRICT_NON_NEG_INT = /^\d+$/;
@@ -70,6 +71,22 @@ function toPublicMatch(match) {
     source === 'cricketdata' && status !== 'live'
       ? null
       : getNextPredictOver(lockedOver);
+  const score = getScoreSummary(st);
+  const format = match.matchType || 't20';
+  const winProbability = computeWinProbability({
+    format,
+    innings: st?.innings ?? 1,
+    runs: score.runs,
+    wickets: score.wickets,
+    legalBalls: st?.legalBalls ?? 0,
+    target: st?.target ?? null,
+    status,
+    matchEnded,
+    homeTeam: match.teams?.home?.shortName || match.teams?.home?.name || 'HOME',
+    awayTeam: match.teams?.away?.shortName || match.teams?.away?.name || 'AWAY',
+    battingSide: st?.battingSide ?? ((st?.innings ?? 1) === 2 ? 'away' : 'home'),
+  });
+
   return {
     id: match._id,
     externalId: match.externalId ?? null,
@@ -96,7 +113,8 @@ function toPublicMatch(match) {
     lastSyncedAt: match.lastSyncedAt ? new Date(match.lastSyncedAt).toISOString() : null,
     lockedOver,
     nextPredictOver,
-    score: getScoreSummary(st),
+    score,
+    winProbability,
     lastSummary: match.lastSummary ?? null,
   };
 }

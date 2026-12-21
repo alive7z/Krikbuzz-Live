@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { createCommentaryBatcher } from './ai/commentary.js';
 import { generateInningsSummary } from './ai/summary.js';
 import { loadConfig } from './config.js';
+import { computeWinProbability } from './domain/winProbability.js';
 import { createCricketDataSync } from './live/cricketDataSync.js';
 import { Ball } from './models/Ball.js';
 import { createWsHub } from './realtime/hub.js';
@@ -73,6 +74,30 @@ async function start() {
         intervalMaxMs: ballRange.intervalMaxMs,
         onBall: (ball) => {
           hub?.fanOut(ball);
+          // Companion win_prob broadcast keeps toPublicBallMessage and simulator onEvent contracts untouched.
+          const st = simulator?.getSnapshot?.().state;
+          if (st) {
+            const winProbability = computeWinProbability({
+              format: 't20',
+              innings: st.innings,
+              runs: st.runs,
+              wickets: st.wickets,
+              legalBalls: st.legalBalls,
+              target: st.target ?? null,
+              status: st.status ?? 'live',
+              matchEnded: st.status === 'ended',
+              homeTeam: st.teams?.home?.shortName || 'HOME',
+              awayTeam: st.teams?.away?.shortName || 'AWAY',
+              battingSide: st.battingSide,
+            });
+            if (winProbability) {
+              hub?.broadcast(ball.matchId, {
+                type: 'win_prob',
+                seq: ball.seq,
+                winProbability,
+              });
+            }
+          }
           commentaryBatcher.enqueue(ball);
         },
         onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
