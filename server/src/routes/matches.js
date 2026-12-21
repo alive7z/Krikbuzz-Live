@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import {
+  computeFullScorecard,
   computeMatchAnalytics,
   computeScorecard,
   getScoreSummary,
@@ -149,10 +150,58 @@ export function createMatchesRouter({ clockFn = () => Date.now() } = {}) {
         typeof req.query.externalId === 'string' && req.query.externalId.trim()
           ? req.query.externalId.trim()
           : null;
+      const wantFull = req.query.full === 'true' || req.query.full === '1';
+      const rawInnings = req.query.innings;
+      const requestedInnings =
+        rawInnings === '1' ? 1 : rawInnings === '2' ? 2 : null;
 
       if (requestedExternalId || match.source === 'cricketdata') {
         const externalId = requestedExternalId || match.externalId;
         const apiScorecard = await fetchScorecardForMatch({ externalId });
+        if (wantFull) {
+          const cards = Array.isArray(apiScorecard.inningsData)
+            ? apiScorecard.inningsData
+            : [];
+          if (!apiScorecard.available || cards.length === 0) {
+            return res.status(200).json({
+              available: false,
+              reason: apiScorecard.reason || 'Detailed scorecard not provided by API for this match',
+              innings: requestedInnings ?? 1,
+              batting: [],
+              bowling: [],
+              extras: null,
+              fow: [],
+              yetToBat: [],
+              total: null,
+            });
+          }
+          const idx = requestedInnings ? requestedInnings - 1 : cards.length - 1;
+          const card = cards[idx];
+          if (!card) {
+            return res.status(200).json({
+              available: false,
+              reason: `Innings ${requestedInnings ?? idx + 1} has not started yet`,
+              innings: requestedInnings ?? idx + 1,
+              batting: [],
+              bowling: [],
+              extras: null,
+              fow: [],
+              yetToBat: [],
+              total: null,
+            });
+          }
+          return res.status(200).json({
+            available: true,
+            innings: card.innings ?? idx + 1,
+            inningsAvailable: cards.map((c, i) => c.innings ?? i + 1),
+            batting: card.batting ?? [],
+            bowling: card.bowling ?? [],
+            extras: card.extras ?? { total: 0, wide: 0, noball: 0, bye: 0, legbye: 0 },
+            fow: [],
+            yetToBat: [],
+            total: card.total ?? null,
+          });
+        }
         return res.status(200).json({
           innings: match.state?.innings ?? 1,
           available: apiScorecard.available,
@@ -165,6 +214,31 @@ export function createMatchesRouter({ clockFn = () => Date.now() } = {}) {
 
       const lastSeq = match.lastSeq ?? 0;
       const cycle = match.cycle ?? 1;
+
+      if (wantFull) {
+        const cycleBalls = await Ball.find({ matchId, cycle })
+          .sort({ seq: 1 })
+          .lean();
+        const currentInnings = match.state?.innings ?? 1;
+        const targetInnings = requestedInnings ?? currentInnings;
+        const hasInn2 =
+          currentInnings >= 2 || cycleBalls.some((b) => b.innings === 2);
+
+        if (targetInnings === 2 && !hasInn2) {
+          return res.status(200).json({
+            available: false,
+            reason: 'Innings 2 has not started yet',
+            innings: 2,
+          });
+        }
+
+        return res.status(200).json({
+          ...computeFullScorecard(cycleBalls, match, targetInnings),
+          inningsAvailable: hasInn2 ? [1, 2] : [1],
+          lastSeq,
+        });
+      }
+
       const cached = scorecardCache.get(matchId);
       if (cached && cached.lastSeq === lastSeq && cached.cycle === cycle) {
         return res.status(200).json(cached.payload);

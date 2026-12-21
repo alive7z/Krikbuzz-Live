@@ -771,3 +771,220 @@ export function computeMatchAnalytics(balls = [], matchMeta = {}) {
     innings,
   };
 }
+
+function formatDismissal(wicket, bowler) {
+  if (!wicket) return 'not out';
+  const kind = String(wicket.kind ?? '').toLowerCase();
+  const safeBowler = bowler && bowler !== '—' ? bowler : '';
+  if (kind === 'run_out') return 'run out';
+  if (kind === 'bowled') return safeBowler ? `b ${safeBowler}` : 'bowled';
+  if (kind === 'caught') return safeBowler ? `c (b ${safeBowler})` : 'caught';
+  if (kind === 'lbw') return safeBowler ? `lbw b ${safeBowler}` : 'lbw';
+  if (kind === 'stumped') return safeBowler ? `st (b ${safeBowler})` : 'stumped';
+  return safeBowler ? `out (b ${safeBowler})` : 'out';
+}
+
+/**
+ * Compute full per-innings batting, bowling (with maidens), extras, FoW, and yetToBat.
+ * Pure function — zero DB, Express, WS, or AI imports.
+ */
+export function computeFullScorecard(balls = [], matchMeta = {}, innings = null) {
+  const targetCycle = matchMeta?.cycle ?? 1;
+  const st = matchMeta?.state ?? {};
+  const targetInnings =
+    innings === 1 || innings === 2 ? innings : (st?.innings ?? 1);
+
+  const inningsBalls = (Array.isArray(balls) ? balls : [])
+    .filter((b) => {
+      if (!b || typeof b !== 'object') return false;
+      if (b.kind === 'snapshot') return false;
+      if (b.batter === '—' || b.bowler === '—') return false;
+      if (typeof b.cycle === 'number' && b.cycle !== targetCycle) return false;
+      return b.innings === targetInnings;
+    })
+    .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+  // Determine batting squad side for the requested innings.
+  const squads = matchMeta?.squads ?? st?.squads ?? {};
+  let battingSide = targetInnings === 2 ? 'away' : 'home';
+  if (st?.innings === targetInnings && (st?.battingSide === 'home' || st?.battingSide === 'away')) {
+    battingSide = st.battingSide;
+  } else if (st?.innings && st.innings !== targetInnings && (st?.bowlingSide === 'home' || st?.bowlingSide === 'away')) {
+    battingSide = st.bowlingSide;
+  }
+  const battingSquad = Array.isArray(squads?.[battingSide])
+    ? squads[battingSide].filter((n) => typeof n === 'string' && n.trim() && n !== '—')
+    : [];
+
+  const isLiveThisInnings =
+    (st?.status ?? 'live') === 'live' && (st?.innings ?? 1) === targetInnings;
+  const activeStrikerName =
+    isLiveThisInnings &&
+    Array.isArray(battingSquad) &&
+    typeof st?.strikerIdx === 'number'
+      ? battingSquad[st.strikerIdx] ?? null
+      : null;
+
+  const battingMap = new Map();
+  const ensureBatter = (name) => {
+    if (!name || name === '—') return null;
+    let entry = battingMap.get(name);
+    if (!entry) {
+      entry = {
+        name,
+        dismissal: 'not out',
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        strikeRate: 0,
+        onStrike: false,
+      };
+      battingMap.set(name, entry);
+    }
+    return entry;
+  };
+
+  // Seed opening pair even before a ball is faced (matches real scorecards).
+  if (battingSquad.length >= 1) ensureBatter(battingSquad[0]);
+  if (battingSquad.length >= 2) ensureBatter(battingSquad[1]);
+
+  const bowlingMap = new Map();
+  const bowlerOverStats = new Map(); // `${bowler}::${over}` -> { bowler, legalBalls, conceded }
+  const ensureBowler = (name) => {
+    if (!name || name === '—') return null;
+    let entry = bowlingMap.get(name);
+    if (!entry) {
+      entry = {
+        name,
+        overs: '0.0',
+        legalBalls: 0,
+        maidens: 0,
+        runs: 0,
+        wickets: 0,
+        economy: 0,
+      };
+      bowlingMap.set(name, entry);
+    }
+    return entry;
+  };
+
+  const extras = { total: 0, wide: 0, noball: 0, bye: 0, legbye: 0 };
+  const fow = [];
+  let totalRuns = 0;
+  let totalWickets = 0;
+  let totalLegalBalls = 0;
+
+  for (const b of inningsBalls) {
+    const batRuns = Number(b.batRuns) || 0;
+    const extraRuns = Number(b.extraRuns) || 0;
+    const teamRuns = Number(b.runs) || 0;
+    const extraType = b.extraType ?? null;
+    const isLegal = Boolean(b.legal);
+
+    totalRuns += teamRuns;
+    if (isLegal) totalLegalBalls += 1;
+
+    if (extraRuns > 0) {
+      extras.total += extraRuns;
+      if (extraType === 'wide') extras.wide += extraRuns;
+      else if (extraType === 'noball') extras.noball += extraRuns;
+      else if (extraType === 'bye') extras.bye += extraRuns;
+      else if (extraType === 'legbye') extras.legbye += extraRuns;
+    }
+
+    const batter = ensureBatter(b.batter);
+    if (batter) {
+      batter.runs += batRuns;
+      // Wides do NOT count as balls faced; no-balls DO count.
+      if (extraType !== 'wide') {
+        batter.balls += 1;
+      }
+      if (batRuns === 4) batter.fours += 1;
+      if (batRuns === 6) batter.sixes += 1;
+    }
+
+    const bowler = ensureBowler(b.bowler);
+    // Byes and leg-byes do NOT count against bowler runs or spoil maidens.
+    const bowlerConceded =
+      batRuns + (extraType === 'wide' || extraType === 'noball' ? extraRuns : 0);
+
+    if (bowler) {
+      bowler.runs += bowlerConceded;
+      if (isLegal) bowler.legalBalls += 1;
+      if (b.wicket && b.wicket.kind !== 'run_out') {
+        bowler.wickets += 1;
+      }
+
+      const overKey = `${b.bowler}::${b.over}`;
+      let ov = bowlerOverStats.get(overKey);
+      if (!ov) {
+        ov = { bowler: b.bowler, legalBalls: 0, conceded: 0 };
+        bowlerOverStats.set(overKey, ov);
+      }
+      if (isLegal) ov.legalBalls += 1;
+      ov.conceded += bowlerConceded;
+    }
+
+    if (b.wicket) {
+      totalWickets += 1;
+      const outName = b.wicket.playerOut || b.batter;
+      // Ensure dismissed non-striker appears even with 0 balls faced (diamond duck).
+      const dismissedBatter = ensureBatter(outName);
+      if (dismissedBatter) {
+        dismissedBatter.dismissal = formatDismissal(b.wicket, b.bowler);
+      }
+      fow.push({
+        wicketNumber: totalWickets,
+        teamRuns: typeof b.score?.runs === 'number' ? b.score.runs : totalRuns,
+        playerOut: outName || 'Unknown',
+        // Use ball.score.overs directly (NEVER 1-indexed `${ball.over}.${ball.ball}`).
+        overLabel:
+          typeof b.score?.overs === 'string' && b.score.overs
+            ? b.score.overs
+            : formatOvers(totalLegalBalls),
+      });
+    }
+  }
+
+  // Maiden rule: ONLY completed 6-legal-ball overs by that bowler with 0 bowler-conceded runs.
+  for (const ov of bowlerOverStats.values()) {
+    if (ov.legalBalls === 6 && ov.conceded === 0) {
+      const bw = bowlingMap.get(ov.bowler);
+      if (bw) bw.maidens += 1;
+    }
+  }
+
+  const batting = Array.from(battingMap.values()).map((b) => ({
+    ...b,
+    strikeRate: b.balls === 0 ? 0 : round2((b.runs * 100) / b.balls),
+    onStrike: Boolean(
+      isLiveThisInnings && activeStrikerName && b.name === activeStrikerName && b.dismissal === 'not out'
+    ),
+  }));
+
+  const bowling = Array.from(bowlingMap.values()).map((bw) => ({
+    ...bw,
+    overs: formatOvers(bw.legalBalls),
+    economy: bw.legalBalls === 0 ? 0 : round2((bw.runs * 6) / bw.legalBalls),
+  }));
+
+  const battedSet = new Set(batting.map((b) => b.name));
+  const yetToBat = battingSquad.filter((name) => !battedSet.has(name));
+
+  return {
+    available: true,
+    innings: targetInnings,
+    batting,
+    bowling,
+    extras,
+    fow,
+    yetToBat,
+    total: {
+      runs: totalRuns,
+      wickets: totalWickets,
+      overs: formatOvers(totalLegalBalls),
+      runRate: calcRunRate(totalRuns, totalLegalBalls),
+    },
+  };
+}

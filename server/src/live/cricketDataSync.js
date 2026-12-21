@@ -347,10 +347,49 @@ export async function fetchScorecardForMatch({
       reason: null,
       batters: batters.slice(0, 2),
       bowler: topBowler?.name ? topBowler : null,
-      inningsData: cards.map((c) => ({
+      inningsData: cards.map((c, idx) => ({
+        innings: idx + 1,
         inning: cleanInningLabel(c.inning),
-        battingCount: Array.isArray(c.batting) ? c.batting.length : 0,
-        bowlingCount: Array.isArray(c.bowling) ? c.bowling.length : 0,
+        batting: (Array.isArray(c.batting) ? c.batting : [])
+          .filter((b) => b && (b.batsman?.name || b.name))
+          .map((b) => ({
+            name: b.batsman?.name || b.name,
+            dismissal: String(b['dismissal-text'] || 'not out'),
+            runs: Number(b.r ?? 0),
+            balls: Number(b.b ?? 0),
+            fours: Number(b['4s'] ?? 0),
+            sixes: Number(b['6s'] ?? 0),
+            strikeRate: Number(b.sr ?? 0),
+            onStrike: false,
+          })),
+        bowling: (Array.isArray(c.bowling) ? c.bowling : [])
+          .filter((bw) => bw && (bw.bowler?.name || bw.name))
+          .map((bw) => ({
+            name: bw.bowler?.name || bw.name,
+            overs: String(bw.o ?? '0'),
+            legalBalls: oversToLegalBalls(bw.o ?? 0),
+            maidens: Number(bw.m ?? 0),
+            runs: Number(bw.r ?? 0),
+            wickets: Number(bw.w ?? 0),
+            economy: Number(bw.eco ?? 0),
+          })),
+        extras: c.extras
+          ? {
+              total: Number(c.extras.t ?? 0),
+              wide: Number(c.extras.w ?? 0),
+              noball: Number(c.extras.nb ?? 0),
+              bye: Number(c.extras.b ?? 0),
+              legbye: Number(c.extras.lb ?? 0),
+            }
+          : null,
+        total: c.totals
+          ? {
+              runs: Number(c.totals.R ?? 0),
+              wickets: Number(c.totals.W ?? 0),
+              overs: String(c.totals.O ?? '0'),
+              runRate: Number(c.totals.RR ?? 0),
+            }
+          : null,
       })),
     };
     scorecardCache.set(id, { fetchedAtMs: now, payload });
