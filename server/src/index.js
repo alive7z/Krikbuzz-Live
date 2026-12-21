@@ -40,6 +40,7 @@ async function start() {
     const app = createApp({ jwtSecret: config.jwtSecret, simulator });
     const server = http.createServer(app);
     hub = createWsHub({ server });
+    app.locals.hub = hub;
 
     if (simulator) {
       simulator.start();
