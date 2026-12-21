@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
+import Charts from '../components/Charts.jsx';
 import Chat from '../components/Chat.jsx';
 import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
@@ -9,11 +10,18 @@ import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import {
+  applyBallToAnalytics,
   getCurrentOverBalls,
   mergeBalls,
   mergeChatMessage,
   patchBallCommentary,
 } from '../utils/matchState.js';
+
+const LIVE_SUB_TABS = [
+  { id: 'feed', label: 'Feed' },
+  { id: 'scorecard', label: 'Scorecard' },
+  { id: 'charts', label: 'Charts' },
+];
 
 export const MATCH_TABS = [
   { id: 'live', label: 'Live', requiresAuth: false },
@@ -133,7 +141,12 @@ export default function Match({
   const [match, setMatch] = useState(null);
   const [selectedExternalMatch, setSelectedExternalMatch] = useState(null);
   const viewingRealRef = useRef(false);
+  const analyticsCycleRef = useRef(null);
+  const [liveSubTab, setLiveSubTab] = useState('feed');
   const [scorecard, setScorecard] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
   const [otherMatches, setOtherMatches] = useState({ matches: [], updatedAt: null });
   const [loadingOtherMatches, setLoadingOtherMatches] = useState(true);
   const [initialLastSeq, setInitialLastSeq] = useState(null);
@@ -245,6 +258,8 @@ export default function Match({
       viewingRealRef.current = true;
       setSelectedExternalMatch(selected);
       setScorecard(null);
+      setAnalytics(null);
+      setAnalyticsError('');
       setAnnouncement('');
     },
     []
@@ -254,6 +269,8 @@ export default function Match({
     viewingRealRef.current = false;
     setSelectedExternalMatch(null);
     setScorecard(null);
+    setAnalytics(null);
+    setAnalyticsError('');
     setAnnouncement('');
   }, []);
 
@@ -278,6 +295,34 @@ export default function Match({
       setScorecard(data);
     } catch {
       // Non-fatal: scorecard refreshes again on next ball or reconnect.
+    }
+  }, [activeMatchId, selectedExternalMatch?.id]);
+
+  const fetchAnalytics = useCallback(async () => {
+    if (!activeMatchId) return;
+    const reqExternalId = selectedExternalMatch?.id ?? null;
+    setLoadingAnalytics(true);
+    setAnalyticsError('');
+    try {
+      const qs = reqExternalId
+        ? `?externalId=${encodeURIComponent(reqExternalId)}`
+        : '';
+      const res = await fetch(
+        `/api/matches/${encodeURIComponent(activeMatchId)}/analytics${qs}`
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || 'Could not load charts.');
+      }
+      const data = await res.json();
+      if (Boolean(reqExternalId) !== viewingRealRef.current) return;
+      analyticsCycleRef.current = data.cycle ?? null;
+      setAnalytics(data);
+    } catch (err) {
+      if (Boolean(reqExternalId) !== viewingRealRef.current) return;
+      setAnalyticsError(err.message || 'Unable to load charts.');
+    } finally {
+      setLoadingAnalytics(false);
     }
   }, [activeMatchId, selectedExternalMatch?.id]);
 
@@ -387,6 +432,12 @@ export default function Match({
     fetchMyPredictions();
   }, [fetchMyPredictions]);
 
+  // Fetch analytics lazily ONLY when Charts sub-tab is open (or view/cycle changes).
+  useEffect(() => {
+    if (liveSubTab !== 'charts' || !activeMatchId) return;
+    fetchAnalytics();
+  }, [liveSubTab, activeMatchId, selectedExternalMatch?.id, match?.cycle, fetchAnalytics]);
+
   // Reveal compact sticky bar only after the big score card scrolls under the header.
   useEffect(() => {
     const el = scoreStageRef.current;
@@ -425,6 +476,10 @@ export default function Match({
           );
           if (!viewingRealRef.current) {
             fetchScorecard();
+            // Fold live ball into cached analytics locally — zero per-ball refetch storm.
+            setAnalytics((prev) =>
+              prev ? applyBallToAnalytics(prev, msg, matchMetaRef.current) : prev
+            );
 
             if (msg.wicket) {
               const playerOut = msg.wicket.playerOut || msg.batter;
@@ -464,6 +519,9 @@ export default function Match({
         if (phaseChanged && !viewingRealRef.current) {
           fetchMatch();
           fetchScorecard();
+          if (liveSubTab === 'charts') {
+            fetchAnalytics();
+          }
         }
         return;
       }
@@ -516,7 +574,7 @@ export default function Match({
         fetchOtherMatches();
       }
     },
-    [token, fetchMatch, fetchOtherMatches, fetchScorecard, fetchMyPredictions]
+    [token, liveSubTab, fetchMatch, fetchOtherMatches, fetchScorecard, fetchAnalytics, fetchMyPredictions]
   );
 
   const handleReconnect = useCallback(() => {
@@ -525,10 +583,13 @@ export default function Match({
     fetchOtherMatches();
     fetchLeaderboard();
     fetchChat();
+    if (liveSubTab === 'charts') {
+      fetchAnalytics();
+    }
     if (token) {
       fetchMyPredictions();
     }
-  }, [fetchMatch, fetchScorecard, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
+  }, [liveSubTab, fetchMatch, fetchScorecard, fetchAnalytics, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
     matchId: activeMatchId,
@@ -663,21 +724,163 @@ export default function Match({
     return null;
   }
 
+  function renderScorecardSubTab() {
+    const isRealData = displayedMatch?.source === 'cricketdata';
+    const apiScores = Array.isArray(displayedMatch?.apiScores) ? displayedMatch.apiScores : [];
+    const realBatters = (scorecard?.batters || []).filter((b) => b && b.name && b.name !== '—');
+    const realBowler =
+      scorecard?.bowler && scorecard.bowler.name && scorecard.bowler.name !== '—'
+        ? scorecard.bowler
+        : null;
+
+    if (realBatters.length === 0 && !realBowler && apiScores.length === 0) {
+      return (
+        <div className="kb-surface-card p-[var(--kb-space-8)] text-center space-y-[var(--kb-space-2)]">
+          <h2 className="text-lg font-bold tracking-tight" style={{ color: 'var(--kb-text)' }}>
+            Scorecard unavailable
+          </h2>
+          <p className="text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
+            {isRealData
+              ? scorecard?.reason || 'Detailed batting and bowling figures are not provided by the API for this match.'
+              : 'Live batters and bowler figures will appear once play begins.'}
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-[var(--kb-space-4)]">
+        {apiScores.length > 0 && (
+          <section className="kb-surface-card p-[var(--kb-space-4)] space-y-[var(--kb-space-2)]" aria-label="Innings totals">
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--kb-text-secondary)' }}>
+              Innings totals
+            </h3>
+            {apiScores.map((s, idx) => (
+              <div key={idx} className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-medium truncate" style={{ color: 'var(--kb-text-secondary)' }}>
+                  {s.inning || `Innings ${idx + 1}`}
+                </span>
+                <span className="font-bold shrink-0" style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}>
+                  {s.runs}/{s.wickets} ({s.overs} ov · RR {Number(s.runRate ?? 0).toFixed(2)})
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {(realBatters.length > 0 || realBowler) && (
+          <section className="kb-surface-card p-[var(--kb-space-4)] space-y-[var(--kb-space-4)]" aria-label="Batting and bowling scorecard">
+            {realBatters.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--kb-text-muted)' }}>
+                  <span>Batting</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>R (B) · 4s · 6s · SR</span>
+                </div>
+                {realBatters.map((b) => (
+                  <div key={b.name} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
+                      {b.name}{b.onStrike ? '*' : ''}
+                    </span>
+                    <span className="shrink-0 font-semibold" style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}>
+                      {b.runs} <span style={{ color: 'var(--kb-text-secondary)' }}>({b.balls})</span>
+                      <span className="text-xs ml-2" style={{ color: 'var(--kb-text-muted)' }}>
+                        {b.fours}·{b.sixes} · {Number(b.strikeRate ?? 0).toFixed(1)}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {realBowler && (
+              <div className="space-y-2 pt-[var(--kb-space-3)] border-t" style={{ borderColor: 'var(--kb-border)' }}>
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--kb-text-muted)' }}>
+                  <span>Bowling</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>W-R (Ov) · Econ</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
+                    {realBowler.name}
+                  </span>
+                  <span className="shrink-0 font-semibold" style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}>
+                    {realBowler.wickets}-{realBowler.runs}{' '}
+                    <span style={{ color: 'var(--kb-text-secondary)' }}>({realBowler.overs})</span>
+                    <span className="text-xs ml-2" style={{ color: 'var(--kb-text-muted)' }}>
+                      {Number(realBowler.economy ?? 0).toFixed(2)}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    );
+  }
+
   function renderFeedColumn() {
     const isRealData = displayedMatch?.source === 'cricketdata';
     return (
       <div className="space-y-[var(--kb-space-4)] min-w-0">
-        {!isRealData && (
-          <InningsSummaryCard
-            summary={displayedMatch?.lastSummary}
-            currentCycle={displayedMatch?.cycle ?? null}
+        {/* Sub-tabs inside Live: Feed | Scorecard | Charts */}
+        <div
+          role="tablist"
+          aria-label="Live view sections"
+          className="grid grid-cols-3 gap-[var(--kb-space-1)] p-[var(--kb-space-1)] kb-surface-card"
+        >
+          {LIVE_SUB_TABS.map((sub) => {
+            const isActive = liveSubTab === sub.id;
+            return (
+              <button
+                key={sub.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setLiveSubTab(sub.id)}
+                className={`kb-focusable py-[var(--kb-space-2)] px-[var(--kb-space-2)] text-xs font-semibold ${
+                  isActive ? 'kb-tab-active' : 'kb-tab-idle'
+                }`}
+                style={{
+                  minHeight: '2.5rem',
+                  borderRadius: 'var(--kb-radius-md)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all var(--kb-transition-fast)',
+                }}
+              >
+                {sub.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {liveSubTab === 'feed' && (
+          <>
+            {!isRealData && (
+              <InningsSummaryCard
+                summary={displayedMatch?.lastSummary}
+                currentCycle={displayedMatch?.cycle ?? null}
+              />
+            )}
+            <BallFeed
+              balls={isRealData ? [] : balls}
+              isRealData={isRealData}
+              loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
+            />
+          </>
+        )}
+
+        {liveSubTab === 'scorecard' && renderScorecardSubTab()}
+
+        {liveSubTab === 'charts' && (
+          <Charts
+            analytics={analytics}
+            loading={loadingAnalytics}
+            error={analyticsError}
+            onRetry={fetchAnalytics}
+            match={displayedMatch}
           />
         )}
-        <BallFeed
-          balls={isRealData ? [] : balls}
-          isRealData={isRealData}
-          loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
-        />
       </div>
     );
   }

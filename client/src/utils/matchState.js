@@ -127,3 +127,119 @@ export function groupBallsByOver(balls, fallbackInnings = 1) {
 
   return Array.from(groups.values());
 }
+
+function round2(value) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Incrementally fold a live WS "ball" message into cached /analytics state
+ * without refetching HTTP on every delivery.
+ */
+export function applyBallToAnalytics(analytics, ball, matchMeta = {}) {
+  if (
+    !analytics ||
+    analytics.available !== true ||
+    !ball ||
+    ball.kind === 'snapshot' ||
+    ball.batter === '—' ||
+    ball.bowler === '—'
+  ) {
+    return analytics;
+  }
+
+  const inn = ball.innings;
+  const overNum = Number(ball.over);
+  if ((inn !== 1 && inn !== 2) || !Number.isInteger(overNum) || overNum < 1 || overNum > 20) {
+    return analytics;
+  }
+
+  const status = matchMeta?.status ?? analytics.status ?? 'live';
+  const prevInnings = analytics.innings ?? {};
+  const existing = prevInnings[inn] ?? {
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    currentRunRate: 0,
+    projectedScore: null,
+    target: inn === 2 ? (matchMeta?.target ?? null) : null,
+    requiredRunRate: null,
+    overs: [],
+    worm: [{ over: 0, runs: 0 }],
+  };
+
+  const runsAdded = Number(ball.runs) || 0;
+  const wicketsAdded = ball.wicket ? 1 : 0;
+  const legalAdded = ball.legal ? 1 : 0;
+
+  const totalRuns = existing.runs + runsAdded;
+  const totalWickets = existing.wickets + wicketsAdded;
+  const totalLegalBalls = existing.legalBalls + legalAdded;
+
+  const oversMap = new Map((existing.overs || []).map((o) => [o.over, { ...o }]));
+  const prevMaxOver = existing.overs?.length ? existing.overs[existing.overs.length - 1].over : 0;
+  const maxOver = Math.max(prevMaxOver, overNum);
+
+  const cur = oversMap.get(overNum) ?? {
+    over: overNum,
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    cumulativeRuns: 0,
+  };
+  cur.runs += runsAdded;
+  cur.wickets += wicketsAdded;
+  cur.legalBalls += legalAdded;
+  oversMap.set(overNum, cur);
+
+  const overs = [];
+  const worm = [{ over: 0, runs: 0 }];
+  let cumulative = 0;
+  for (let o = 1; o <= maxOver; o += 1) {
+    const row = oversMap.get(o) ?? {
+      over: o,
+      runs: 0,
+      wickets: 0,
+      legalBalls: 0,
+      cumulativeRuns: cumulative,
+    };
+    cumulative += row.runs;
+    overs.push({ ...row, cumulativeRuns: cumulative });
+    worm.push({ over: o, runs: cumulative });
+  }
+
+  const currentRunRate = totalLegalBalls === 0 ? 0 : round2((totalRuns * 6) / totalLegalBalls);
+  const projectedScore =
+    inn === 1 && status === 'live' && totalLegalBalls > 0
+      ? Math.round(currentRunRate * 20)
+      : null;
+
+  const target = inn === 2 ? (matchMeta?.target ?? existing.target ?? null) : null;
+  const ballsRemaining = 120 - totalLegalBalls;
+  const requiredRunRate =
+    inn === 2 && status === 'live' && target !== null && ballsRemaining > 0 && totalRuns < target
+      ? round2(((target - totalRuns) * 6) / ballsRemaining)
+      : null;
+
+  return {
+    ...analytics,
+    currentInnings: inn,
+    status,
+    innings: {
+      ...prevInnings,
+      ...(inn === 2 && prevInnings[1] ? { 1: { ...prevInnings[1], projectedScore: null } } : {}),
+      [inn]: {
+        runs: totalRuns,
+        wickets: totalWickets,
+        legalBalls: totalLegalBalls,
+        currentRunRate,
+        projectedScore,
+        target,
+        requiredRunRate,
+        overs,
+        worm,
+      },
+    },
+  };
+}
