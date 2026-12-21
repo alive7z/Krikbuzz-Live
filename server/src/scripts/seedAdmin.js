@@ -40,6 +40,13 @@ export async function seedAdmin({ adminEmail, adminPassword, adminName = 'Admin'
 
 async function runCli() {
   const config = loadConfig();
+
+  if (!config.adminEmail || !config.adminPassword) {
+    throw new Error(
+      'Missing ADMIN_EMAIL or ADMIN_PASSWORD. Set both in .env before running seed:admin.'
+    );
+  }
+
   await mongoose.connect(config.mongodbUri);
 
   try {
