@@ -32,6 +32,7 @@ async function start() {
         matchId: 'demo',
         intervalMs: getBallIntervalMs(),
         onBall: (ball) => hub?.fanOut(ball),
+        onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
       });
       await simulator.init();
     }
