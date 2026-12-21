@@ -2,7 +2,12 @@ import { z } from 'zod';
 import defaultGateway, { parseJsonSafe } from './gateway.js';
 import { Match } from '../models/Match.js';
 import { Ball } from '../models/Ball.js';
-import { ASK_FALLBACK, ASK_INTENTS, answerFromIntent } from '../domain/stats.js';
+import {
+  ASK_FALLBACK,
+  ASK_INTENTS,
+  answerFromIntent,
+  resolvePlayerName,
+} from '../domain/stats.js';
 
 const aiIntentSchema = z.object({
   intent: z.enum([...ASK_INTENTS, 'unknown']),
@@ -12,6 +17,38 @@ const aiIntentSchema = z.object({
 
 const INJECTION_RE =
   /\b(?:ignore\s+(?:all|previous|above|prior|your)\s+(?:rules|instructions)|system\s+prompt|developer\s+message|override\s+rules|you\s+are\s+now)\b/i;
+
+// Refuse out-of-scope questions BEFORE pattern matching or AI calls.
+// Avoid matching valid phrases like "last over", "previous over", or "runs to win".
+const OUT_OF_SCOPE_RE =
+  /\b(?:world\s*cup|t20\s*wc|ipl|psl|bbl|cpl|odi|test\s+match|champions\s+trophy|asia\s+cup|ashes|tournament|series|season|career|all[-\s]?time|history|(?:other|another|previous|last|next|earlier)\s+match|semi[-\s]?finals?|finals?|qualifier|eliminator|(?:19|20)\d{2}|yesterday(?:'s|s)?|last\s+(?:night|week|month|year)|tomorrow|years?\s+ago|days?\s+ago|who\s+will\s+win|who(?:'s| is)\s+(?:going|gonna)\s+to\s+win|will\s+.+\s+win|predict(?:ion|ions)?|win\s+probability|odds|chances\s+of\s+winning|favou?rite|better\s+(?:team|player)|best\s+player\s+ever|who\s+is\s+better|what\s+do\s+you\s+think|opinion|write\s+a\s+poem|tell\s+me\s+a\s+joke)\b/i;
+
+const PLAYER_QUERY_PATTERNS = [
+  /\bhow\s+many\s+(?:runs?|wickets?|fours?|4s|sixes?|6s)\s+(?:did|has|does)\s+([a-z][a-z.\s'-]{1,35}?)\s+(?:score|hit|take|get|make)\b/i,
+  /\b(?:runs?|wickets?|fours?|sixes?|strike\s*rate|sr|economy|econ|eco)\s+(?:of|for|by)\s+([a-z][a-z.\s'-]{1,35})\b/i,
+  /\b([a-z][a-z.\s'-]{1,35}?)(?:'s|s')\s+(?:runs?|wickets?|fours?|sixes?|strike\s*rate|sr|economy|econ|eco)\b/i,
+];
+
+export function isOutOfScopeQuestion(question) {
+  if (typeof question !== 'string' || !question.trim()) return false;
+  return OUT_OF_SCOPE_RE.test(question);
+}
+
+function mentionsUnknownPlayer(question, squads) {
+  const { cleaned } = extractInnings(question.trim());
+  for (const re of PLAYER_QUERY_PATTERNS) {
+    const match = cleaned.match(re);
+    if (!match?.[1]) continue;
+    const candidate = match[1].trim().replace(/[?.!,;:]+$/, '');
+    const normCandidate = normalizeText(candidate);
+    if (!normCandidate || GENERIC_TOKENS.has(normCandidate)) continue;
+    const resolved = resolvePlayerName(candidate, squads);
+    if (!resolved.name && !resolved.ambiguous) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const GENERIC_TOKENS = new Set([
   'a',
@@ -204,7 +241,7 @@ export function matchQuestionPattern(question, squads = {}) {
     return null;
   }
 
-  if (INJECTION_RE.test(question)) {
+  if (INJECTION_RE.test(question) || isOutOfScopeQuestion(question)) {
     return null;
   }
 
@@ -333,6 +370,14 @@ export async function askMatch({
   const match = await Match.findById(matchId).lean();
   if (!match) {
     return { notFound: true, answer: null, source: 'not_found' };
+  }
+
+  // Refuse out-of-scope questions and non-squad players BEFORE pattern matching or AI calls.
+  if (
+    isOutOfScopeQuestion(question) ||
+    mentionsUnknownPlayer(question, match.squads)
+  ) {
+    return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
   }
 
   let intentObj = matchQuestionPattern(question, match.squads);
