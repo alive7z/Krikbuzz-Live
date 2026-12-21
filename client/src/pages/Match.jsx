@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
 import Chat from '../components/Chat.jsx';
-import CompactScoreBar from '../components/CompactScoreBar.jsx';
 import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
@@ -522,7 +521,10 @@ export default function Match({
   function renderFeedColumn() {
     return (
       <div className="space-y-[var(--kb-space-4)] min-w-0">
-        <InningsSummaryCard summary={match?.lastSummary} />
+        <InningsSummaryCard
+          summary={match?.lastSummary}
+          currentCycle={match?.cycle ?? null}
+        />
         <BallFeed
           balls={balls}
           loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
@@ -531,17 +533,23 @@ export default function Match({
     );
   }
 
+  const compactHeaderVisible = showCompactBar && Boolean(match);
+  const compactScore = match?.score ?? { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
+  const compactText = match
+    ? `${match.teams?.home?.shortName ?? ''} v ${match.teams?.away?.shortName ?? ''} ${compactScore.runs}/${compactScore.wickets} (${compactScore.overs}) RR ${Number(compactScore.runRate ?? 0).toFixed(2)}`
+    : '';
+
   return (
     <div
       className="min-h-screen flex flex-col pb-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px)+1rem)] lg:pb-[var(--kb-space-10)]"
       style={{ backgroundColor: 'var(--kb-bg)' }}
     >
-      {/* Sticky Top Header */}
+      {/* Solid Sticky Top Header */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="sticky top-0 z-40 border-b"
         style={{
           height: 'var(--kb-header-height)',
-          backgroundColor: 'rgba(7, 10, 18, 0.92)',
+          backgroundColor: 'var(--kb-bg)',
           borderColor: 'var(--kb-border)',
         }}
       >
@@ -549,14 +557,26 @@ export default function Match({
           className="mx-auto w-full h-full flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)]"
           style={{ maxWidth: 'var(--kb-max-width)' }}
         >
-          <div className="flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] min-w-0">
-            <BrandMark />
-            <span
-              className="text-base sm:text-lg font-extrabold tracking-tight truncate"
-              style={{ color: 'var(--kb-text)' }}
-            >
-              Krikbuzz Live
+          <div className="flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] min-w-0 flex-1">
+            <span className={compactHeaderVisible ? 'hidden sm:inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0' : 'inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0'}>
+              <BrandMark />
+              <span
+                className="text-base sm:text-lg font-extrabold tracking-tight"
+                style={{ color: 'var(--kb-text)' }}
+              >
+                Krikbuzz Live
+              </span>
             </span>
+
+            {compactHeaderVisible && (
+              <span
+                className="text-xs sm:text-sm font-bold tracking-tight truncate"
+                style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
+                aria-label={`Live score ${compactText}`}
+              >
+                {compactText}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
@@ -605,13 +625,6 @@ export default function Match({
           </div>
         </div>
       </header>
-
-      {/* Compact Sticky Score Bar (appears when big card scrolls away) */}
-      <CompactScoreBar
-        visible={showCompactBar && Boolean(match)}
-        match={match}
-        currentOverBalls={currentOverBalls}
-      />
 
       {/* Main Content */}
       <main
@@ -678,8 +691,11 @@ export default function Match({
           </section>
 
           <aside
-            className="lg:sticky space-y-[var(--kb-space-4)] min-w-0"
-            style={{ top: 'calc(var(--kb-header-height) + 4.25rem)' }}
+            className="lg:sticky space-y-[var(--kb-space-4)] min-w-0 overflow-y-auto pr-1"
+            style={{
+              top: 'calc(var(--kb-header-height) + 1rem)',
+              maxHeight: 'calc(100vh - var(--kb-header-height) - 2rem)',
+            }}
             aria-label="Match interaction panel"
           >
             <nav
