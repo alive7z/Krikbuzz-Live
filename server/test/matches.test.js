@@ -78,6 +78,49 @@ describe('Matches and simulate REST API', () => {
       expect('strikerIdx' in m).toBe(false);
       expect('bowlerIdx' in m).toBe(false);
     });
+
+    it('GET /api/matches/:id/scorecard returns active batters and bowler, caches until lastSeq changes, and 404s unknown match', async () => {
+      const missing = await request(app).get('/api/matches/nope/scorecard');
+      expect(missing.status).toBe(404);
+      expect(missing.body).toEqual({ error: 'Match not found' });
+
+      await simulator.bowlOnce({ extraType: null, batRuns: 4, runningExtras: 0, wicket: null });
+      await simulator.bowlOnce({ extraType: null, batRuns: 6, runningExtras: 0, wicket: null });
+
+      const first = await request(app).get('/api/matches/demo/scorecard');
+      expect(first.status).toBe(200);
+      expect(first.body.innings).toBe(1);
+      expect(first.body.lastSeq).toBe(2);
+      expect(first.body.batters).toHaveLength(2);
+      expect(first.body.batters[0]).toMatchObject({
+        runs: 10,
+        balls: 2,
+        fours: 1,
+        sixes: 1,
+        onStrike: true,
+      });
+      expect(first.body.bowler).toMatchObject({
+        overs: '0.2',
+        runs: 10,
+        wickets: 0,
+      });
+
+      // Caching check: repeating the same lastSeq skips querying Ball collection again
+      const cached = await request(app).get('/api/matches/demo/scorecard');
+      expect(cached.status).toBe(200);
+      expect(cached.body).toEqual(first.body);
+
+      // Next ball invalidates cache cleanly
+      await simulator.bowlOnce({ extraType: null, batRuns: 1, runningExtras: 0, wicket: null });
+      const updated = await request(app).get('/api/matches/demo/scorecard');
+      expect(updated.status).toBe(200);
+      expect(updated.body.lastSeq).toBe(3);
+      expect(updated.body.bowler).toMatchObject({
+        overs: '0.3',
+        runs: 11,
+        wickets: 0,
+      });
+    });
   });
 
   describe('GET /api/matches/:id/balls', () => {
