@@ -724,7 +724,11 @@ export default function Match({
     }
   }, [liveSubTab, fetchMatch, fetchScorecard, fetchFullScorecard, fetchAnalytics, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
-  const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
+  const {
+    status: socketStatus,
+    showReconnectingBanner,
+    reconnectAttempt,
+  } = useMatchSocket({
     matchId: activeMatchId,
     initialLastSeq,
     enabled: Boolean(activeMatchId) && initialLastSeq !== null,
