@@ -8,6 +8,7 @@ import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
 import Predict from '../components/Predict.jsx';
+import PushAlertToggle from '../components/PushAlertToggle.jsx';
 import ReactionBar from '../components/ReactionBar.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import WinProbBar from '../components/WinProbBar.jsx';
@@ -1086,6 +1087,7 @@ export default function Match({
               </span>
             ) : user ? (
               <>
+                <PushAlertToggle token={token} user={user} onUnauthorized={onLogout} />
                 <span
                   className="text-xs sm:text-sm font-medium truncate max-w-[5.5rem] sm:max-w-[10rem]"
                   style={{ color: 'var(--kb-text)' }}
