@@ -1,6 +1,8 @@
+import http from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createWsHub } from './realtime/hub.js';
 import { createSimulator } from './sim/simulator.js';
 
 let config;
@@ -10,8 +12,6 @@ try {
   console.error(`Startup failed: ${err.message}`);
   process.exit(1);
 }
-
-const app = createApp({ jwtSecret: config.jwtSecret });
 
 function getBallIntervalMs() {
   const parsed = Number(process.env.BALL_INTERVAL_MS ?? 2500);
@@ -23,19 +23,29 @@ async function start() {
     await mongoose.connect(config.mongodbUri);
     console.log('Connected to MongoDB');
 
+    let hub = null;
     let simulator = null;
-    if (process.env.SIMULATOR_ENABLED !== 'false') {
+    const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
+
+    if (simEnabled) {
       simulator = createSimulator({
         matchId: 'demo',
         intervalMs: getBallIntervalMs(),
+        onBall: (ball) => hub?.fanOut(ball),
       });
       await simulator.init();
-      app.locals.simulator = simulator;
+    }
+
+    const app = createApp({ jwtSecret: config.jwtSecret, simulator });
+    const server = http.createServer(app);
+    hub = createWsHub({ server });
+
+    if (simulator) {
       simulator.start();
       console.log(`Simulator started (interval=${getBallIntervalMs()}ms)`);
     }
 
-    const server = app.listen(config.port, () => {
+    server.listen(config.port, () => {
       console.log(`Server listening on http://localhost:${config.port}`);
     });
 
@@ -43,6 +53,7 @@ async function start() {
       if (simulator) {
         await simulator.stop();
       }
+      await hub.close();
       server.close(() => {
         mongoose.disconnect().finally(() => process.exit(0));
       });
