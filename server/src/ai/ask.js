@@ -21,7 +21,7 @@ const INJECTION_RE =
 // Refuse out-of-scope questions BEFORE pattern matching or AI calls.
 // Avoid matching valid phrases like "last over", "previous over", or "runs to win".
 const OUT_OF_SCOPE_RE =
-  /\b(?:world\s*cup|t20\s*wc|ipl|psl|bbl|cpl|odi|test\s+match|champions\s+trophy|asia\s+cup|ashes|tournament|series|season|career|all[-\s]?time|history|(?:other|another|previous|last|next|earlier)\s+match|semi[-\s]?finals?|finals?|qualifier|eliminator|(?:19|20)\d{2}|yesterday(?:'s|s)?|last\s+(?:night|week|month|year)|tomorrow|years?\s+ago|days?\s+ago|who\s+will\s+win|who(?:'s| is)\s+(?:going|gonna)\s+to\s+win|will\s+.+\s+win|predict(?:ion|ions)?|win\s+probability|odds|chances\s+of\s+winning|favou?rite|better\s+(?:team|player)|best\s+player\s+ever|who\s+is\s+better|what\s+do\s+you\s+think|opinion|write\s+a\s+poem|tell\s+me\s+a\s+joke)\b/i;
+  /\b(?:world\s*cup|t20\s*wc|ipl|psl|bbl|cpl|odi|test\s+match|champions\s+trophy|asia\s+cup|ashes|tournament|series|season|career|all[-\s]?time|history|(?:other|another|previous|last|next|earlier)\s+match|semi[-\s]?finals?|finals?(?!\s+over\b)|qualifier|eliminator|(?:19|20)\d{2}|yesterday(?:'s|s)?|last\s+(?:night|week|month|year)|tomorrow|years?\s+ago|days?\s+ago|who\s+will\s+win|who(?:'s| is)\s+(?:going|gonna)\s+to\s+win|will\s+.+\s+win|predict(?:ion|ions)?|win\s+probability|odds|chances\s+of\s+winning|favou?rite|better\s+(?:team|player)|best\s+player\s+ever|who\s+is\s+better|what\s+do\s+you\s+think|opinion|write\s+a\s+poem|tell\s+me\s+a\s+joke)\b/i;
 
 const PLAYER_QUERY_PATTERNS = [
   /\bhow\s+many\s+(?:runs?|wickets?|fours?|4s|sixes?|6s)\s+(?:did|has|does)\s+([a-z][a-z.\s'-]{1,35}?)\s+(?:score|hit|take|get|make)\b/i,
@@ -304,7 +304,7 @@ export function matchQuestionPattern(question, squads = {}) {
   }
 
   // 4) Over & partnership intents.
-  if (/\b(?:last\s*over|previous\s*over|recent\s*over|prev\s*over)\b/i.test(norm)) {
+  if (/\b(?:last\s*over|previous\s*over|recent\s*over|prev\s*over|final\s*over)\b/i.test(norm)) {
     return withInnings({ intent: 'last_over' });
   }
 

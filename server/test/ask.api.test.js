@@ -117,6 +117,7 @@ describe('Ask-the-match pattern fast-path & API', () => {
       ['Sixes?', { intent: 'sixes' }],
       ['How many extras?', { intent: 'extras' }],
       ['What happened in the last over?', { intent: 'last_over' }],
+      ['What happened in the final over?', { intent: 'last_over' }],
       ['Current partnership?', { intent: 'partnership' }],
       ['SR of Rao?', { intent: 'strike_rate', player: 'A. Rao' }],
       ['Economy of K. Singh?', { intent: 'economy', player: 'K. Singh' }],
@@ -167,6 +168,7 @@ describe('Ask-the-match pattern fast-path & API', () => {
 
       for (const q of [
         'Who was the top scorer in the 2019 World Cup?',
+        'Who won the final?',
         "What was yesterday's score?",
         'Who will win?',
         'How many runs did Kohli score?',
@@ -189,16 +191,18 @@ describe('Ask-the-match pattern fast-path & API', () => {
       expect(matchQuestionPattern('Who will win?', squads)).toBeNull();
 
       // Valid match questions must still be answered immediately without calling AI
+      const token2 = await signupFan(app, 'fan2@example.com');
       callAI.mockClear();
       for (const [q, expectedSubstring] of [
         ['Who is the top scorer?', 'A. Rao'],
         ['What is the score?', '13/1'],
         ['How many runs to win?', 'No target is set yet'],
         ['What happened in the last over?', 'Over 1'],
+        ['What happened in the final over?', 'Over 1'],
       ]) {
         const res = await request(app)
           .post('/api/matches/demo/ask')
-          .set('Authorization', `Bearer ${token}`)
+          .set('Authorization', `Bearer ${token2}`)
           .send({ question: q });
 
         expect(res.status, q).toBe(200);
