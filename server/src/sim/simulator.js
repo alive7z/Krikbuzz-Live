@@ -20,6 +20,7 @@ export function createSimulator({
   onBall = () => {},
   onCycle = () => {},
   onEvent = () => {},
+  onInningsEnd = null,
   rng = Math.random,
 } = {}) {
   let state = null;
@@ -286,6 +287,14 @@ export function createSimulator({
             type: 'leaderboard',
             leaderboard,
           });
+
+          if (scoreJob.inningsEnded && typeof onInningsEnd === 'function') {
+            await onInningsEnd({
+              matchId,
+              cycle: scoreJob.cycle,
+              innings: scoreJob.innings,
+            });
+          }
         } catch (err) {
           console.error('Prediction scoring error:', err?.message || err);
         }
