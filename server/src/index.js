@@ -8,6 +8,7 @@ import { computeWinProbability } from './domain/winProbability.js';
 import { createCricketDataSync } from './live/cricketDataSync.js';
 import { Ball } from './models/Ball.js';
 import { createWsHub } from './realtime/hub.js';
+import { createReactionBatcher } from './realtime/reactions.js';
 import { createSimulator } from './sim/simulator.js';
 
 let config;
@@ -52,6 +53,16 @@ async function start() {
     let hub = null;
     let simulator = null;
     let cricketDataSync = null;
+
+    // Single publish helper for live fan-out (ready to swap to Redis "krikbuzz:event" in G1).
+    function publishEvent(matchId, payload) {
+      hub?.broadcast(matchId, payload);
+    }
+
+    const reactionBatcher = createReactionBatcher({
+      flushMs: 500,
+      onFlush: publishEvent,
+    });
 
     const hasCricketKey = Boolean(String(process.env.CRICKETDATA_API_KEY ?? '').trim());
     const cricketDataEnabled =
@@ -125,6 +136,7 @@ async function start() {
       jwtSecret: config.jwtSecret,
       simulator,
       cricketDataSync,
+      reactionBatcher,
       useDbLiveScores: cricketDataEnabled,
     });
     const server = http.createServer(app);
@@ -151,6 +163,7 @@ async function start() {
     });
 
     const shutdown = async () => {
+      reactionBatcher.stop();
       if (cricketDataSync) {
         await cricketDataSync.stop();
       }

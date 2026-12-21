@@ -9,6 +9,7 @@ import { createChatRouter } from './routes/chat.js';
 import { createLiveScoresRouter } from './routes/liveScores.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
+import { createReactionsRouter } from './routes/reactions.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
@@ -26,6 +27,8 @@ export function createApp({
   hub = null,
   chatRateLimitStore,
   askRateLimitStore,
+  reactionRateLimitStore,
+  reactionBatcher = null,
   aiGateway = null,
   liveScoresOptions,
   useDbLiveScores = false,
@@ -39,6 +42,8 @@ export function createApp({
   app.locals.hub = hub;
   app.locals.chatRateLimitStore = chatRateLimitStore ?? null;
   app.locals.askRateLimitStore = askRateLimitStore ?? null;
+  app.locals.reactionRateLimitStore = reactionRateLimitStore ?? null;
+  app.locals.reactionBatcher = reactionBatcher;
   app.locals.aiGateway = aiGateway;
 
   app.disable('x-powered-by');
@@ -70,6 +75,10 @@ export function createApp({
   app.use('/api/matches', createAskRouter({ requireAuth, askRateLimitStore, aiGateway }));
   app.use('/api/matches', createChatRouter({ requireAuth, chatRateLimitStore, aiGateway }));
   app.use('/api/matches', createPredictionsRouter({ requireAuth }));
+  app.use(
+    '/api/matches',
+    createReactionsRouter({ requireAuth, reactionRateLimitStore, reactionBatcher })
+  );
   app.use('/api/matches', createSimulateRouter({ requireAuth }));
 
   // Unmatched /api/* routes always return 404 JSON, never index.html.
