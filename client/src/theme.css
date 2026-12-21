@@ -246,6 +246,19 @@ body {
   animation: kb-fade-up var(--kb-transition-base) both;
 }
 
+.kb-commentary-fade {
+  animation: kb-opacity-in 280ms ease-out both;
+}
+
+@keyframes kb-opacity-in {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes kb-fade-up {
   from {
     opacity: 0;
