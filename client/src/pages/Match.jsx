@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
 import Chat from '../components/Chat.jsx';
+import CompactScoreBar from '../components/CompactScoreBar.jsx';
 import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import Predict from '../components/Predict.jsx';
@@ -23,6 +24,8 @@ export const MATCH_TABS = [
   { id: 'ask', label: 'Ask', requiresAuth: true },
   { id: 'leaders', label: 'Leaders', requiresAuth: false },
 ];
+
+const DESKTOP_SIDE_TABS = MATCH_TABS.filter((t) => t.id !== 'live');
 
 function TabIcon({ id }) {
   const common = {
@@ -125,13 +128,16 @@ export default function Match({
 }) {
   const desktopTabRefs = useRef([]);
   const mobileTabRefs = useRef([]);
+  const scoreStageRef = useRef(null);
   const latestSeqRef = useRef(-1);
   const matchMetaRef = useRef({ cycle: null, innings: null });
 
   const [match, setMatch] = useState(null);
+  const [scorecard, setScorecard] = useState(null);
   const [initialLastSeq, setInitialLastSeq] = useState(null);
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [matchError, setMatchError] = useState('');
+  const [showCompactBar, setShowCompactBar] = useState(false);
 
   const [balls, setBalls] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -144,6 +150,7 @@ export default function Match({
   const [announcement, setAnnouncement] = useState('');
 
   const currentTab = MATCH_TABS.find((t) => t.id === activeTab) || MATCH_TABS[0];
+  const desktopSideTabId = currentTab.id === 'live' ? 'predict' : currentTab.id;
 
   const fetchMatch = useCallback(async () => {
     setMatchError('');
@@ -170,6 +177,17 @@ export default function Match({
       setMatchError(err.message || 'Unable to load match data.');
     } finally {
       setLoadingMatch(false);
+    }
+  }, []);
+
+  const fetchScorecard = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/scorecard`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setScorecard(data);
+    } catch {
+      // Non-fatal: scorecard refreshes again on next ball or reconnect.
     }
   }, []);
 
@@ -242,13 +260,33 @@ export default function Match({
 
   useEffect(() => {
     fetchMatch();
+    fetchScorecard();
     fetchLeaderboard();
     fetchChat();
-  }, [fetchMatch, fetchLeaderboard, fetchChat]);
+  }, [fetchMatch, fetchScorecard, fetchLeaderboard, fetchChat]);
 
   useEffect(() => {
     fetchMyPredictions();
   }, [fetchMyPredictions]);
+
+  // Reveal compact sticky bar only after the big score card scrolls under the header.
+  useEffect(() => {
+    const el = scoreStageRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowCompactBar(!entry.isIntersecting);
+      },
+      {
+        rootMargin: '-60px 0px 0px 0px',
+        threshold: 0.05,
+      }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadingMatch]);
 
   const handleSocketEvent = useCallback(
     (msg) => {
@@ -267,6 +305,7 @@ export default function Match({
                 }
               : prev
           );
+          fetchScorecard();
 
           if (msg.wicket) {
             const playerOut = msg.wicket.playerOut || msg.batter;
@@ -304,6 +343,7 @@ export default function Match({
 
         if (phaseChanged) {
           fetchMatch();
+          fetchScorecard();
         }
         return;
       }
@@ -341,17 +381,18 @@ export default function Match({
         );
       }
     },
-    [token, fetchMatch, fetchMyPredictions]
+    [token, fetchMatch, fetchScorecard, fetchMyPredictions]
   );
 
   const handleReconnect = useCallback(() => {
     fetchMatch();
+    fetchScorecard();
     fetchLeaderboard();
     fetchChat();
     if (token) {
       fetchMyPredictions();
     }
-  }, [fetchMatch, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
+  }, [fetchMatch, fetchScorecard, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
@@ -366,40 +407,28 @@ export default function Match({
     [balls, match?.innings]
   );
 
-  function handleTabKeyDown(event, index, listRef) {
+  function handleTabKeyDown(event, index, listRef, tabsList) {
     let nextIndex = index;
     if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % MATCH_TABS.length;
+      nextIndex = (index + 1) % tabsList.length;
     } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + MATCH_TABS.length) % MATCH_TABS.length;
+      nextIndex = (index - 1 + tabsList.length) % tabsList.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = MATCH_TABS.length - 1;
+      nextIndex = tabsList.length - 1;
     } else {
       return;
     }
 
     event.preventDefault();
-    const nextTab = MATCH_TABS[nextIndex];
+    const nextTab = tabsList[nextIndex];
     onTabChange(nextTab.id);
     listRef.current[nextIndex]?.focus();
   }
 
-  function renderPanelContent() {
-    if (currentTab.id === 'live') {
-      return (
-        <div className="space-y-[var(--kb-space-4)]">
-          <InningsSummaryCard summary={match?.lastSummary} />
-          <BallFeed
-            balls={balls}
-            loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
-          />
-        </div>
-      );
-    }
-
-    if (currentTab.id === 'predict') {
+  function renderSidePanel(tabId) {
+    if (tabId === 'predict') {
       return (
         <Predict
           match={match}
@@ -421,7 +450,7 @@ export default function Match({
       );
     }
 
-    if (currentTab.id === 'leaders') {
+    if (tabId === 'leaders') {
       return (
         <Leaderboard
           leaderboard={leaderboard}
@@ -436,7 +465,7 @@ export default function Match({
       );
     }
 
-    if (currentTab.id === 'chat') {
+    if (tabId === 'chat') {
       return (
         <Chat
           messages={messages}
@@ -455,7 +484,7 @@ export default function Match({
       );
     }
 
-    if (currentTab.id === 'ask') {
+    if (tabId === 'ask') {
       return (
         <Ask
           user={user}
@@ -469,29 +498,35 @@ export default function Match({
     return null;
   }
 
+  function renderFeedColumn() {
+    return (
+      <div className="space-y-[var(--kb-space-4)] min-w-0">
+        <InningsSummaryCard summary={match?.lastSummary} />
+        <BallFeed
+          balls={balls}
+          loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
-      className="min-h-screen flex flex-col"
-      style={{
-        backgroundColor: 'var(--kb-bg)',
-        paddingBottom: 'calc(var(--kb-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 1rem)',
-      }}
+      className="min-h-screen flex flex-col pb-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px)+1rem)] lg:pb-[var(--kb-space-10)]"
+      style={{ backgroundColor: 'var(--kb-bg)' }}
     >
-      {/* Top Header */}
+      {/* Sticky Top Header */}
       <header
         className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
-          minHeight: 'var(--kb-header-height)',
-          backgroundColor: 'rgba(7, 10, 18, 0.9)',
+          height: 'var(--kb-header-height)',
+          backgroundColor: 'rgba(7, 10, 18, 0.92)',
           borderColor: 'var(--kb-border)',
         }}
       >
         <div
-          className="mx-auto w-full flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)]"
-          style={{
-            maxWidth: 'var(--kb-max-width)',
-            minHeight: 'var(--kb-header-height)',
-          }}
+          className="mx-auto w-full h-full flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)]"
+          style={{ maxWidth: 'var(--kb-max-width)' }}
         >
           <div className="flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] min-w-0">
             <BrandMark />
@@ -527,6 +562,7 @@ export default function Match({
                   style={{
                     padding: 'var(--kb-space-1) var(--kb-space-3)',
                     fontSize: '0.8125rem',
+                    minHeight: '2.25rem',
                   }}
                 >
                   Log out
@@ -549,9 +585,16 @@ export default function Match({
         </div>
       </header>
 
+      {/* Compact Sticky Score Bar (appears when big card scrolls away) */}
+      <CompactScoreBar
+        visible={showCompactBar && Boolean(match)}
+        match={match}
+        currentOverBalls={currentOverBalls}
+      />
+
       {/* Main Content */}
       <main
-        className="mx-auto w-full flex-1 px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-4)]"
+        className="mx-auto w-full flex-1 px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-4)] sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-4)] sm:space-y-[var(--kb-space-6)]"
         style={{ maxWidth: 'var(--kb-max-width)' }}
       >
         {matchError && (
@@ -565,6 +608,7 @@ export default function Match({
               onClick={() => {
                 setLoadingMatch(true);
                 fetchMatch();
+                fetchScorecard();
               }}
               className="kb-btn-secondary"
               style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
@@ -574,12 +618,15 @@ export default function Match({
           </div>
         )}
 
-        <Scoreboard
-          match={match}
-          loading={loadingMatch}
-          socketStatus={socketStatus}
-          currentOverBalls={currentOverBalls}
-        />
+        <div ref={scoreStageRef}>
+          <Scoreboard
+            match={match}
+            loading={loadingMatch}
+            socketStatus={socketStatus}
+            currentOverBalls={currentOverBalls}
+            scorecard={scorecard}
+          />
+        </div>
 
         {showReconnectingBanner && (
           <div
@@ -597,65 +644,90 @@ export default function Match({
           {announcement}
         </div>
 
-        {/* Desktop Tab Bar */}
-        <nav
-          className="hidden md:flex items-center gap-[var(--kb-space-2)] p-[var(--kb-space-2)] kb-surface-card"
-          aria-label="Match sections"
-        >
-          <div
-            role="tablist"
-            aria-label="Match tabs"
-            className="flex items-center gap-[var(--kb-space-2)] w-full"
-          >
-            {MATCH_TABS.map((tab, index) => {
-              const isActive = tab.id === currentTab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={(el) => {
-                    desktopTabRefs.current[index] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`tab-desktop-${tab.id}`}
-                  aria-selected={isActive}
-                  aria-controls={`panel-${tab.id}`}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => onTabChange(tab.id)}
-                  onKeyDown={(e) => handleTabKeyDown(e, index, desktopTabRefs)}
-                  className={`kb-focusable flex-1 inline-flex items-center justify-center gap-[var(--kb-space-2)] py-[var(--kb-space-3)] px-[var(--kb-space-4)] text-sm font-semibold ${
-                    isActive ? 'kb-tab-active' : 'kb-tab-idle'
-                  }`}
-                  style={{
-                    borderRadius: 'var(--kb-radius-lg)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    transition: 'all var(--kb-transition-fast)',
-                  }}
-                >
-                  <TabIcon id={tab.id} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        {/* Desktop 1024px+: Split layout (Feed left, sticky 4-tab panel right) */}
+        <div className="hidden lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-[var(--kb-space-6)] lg:items-start">
+          <section aria-label="Live ball-by-ball commentary">
+            {renderFeedColumn()}
+          </section>
 
-        {/* Active Tab Panel */}
+          <aside
+            className="lg:sticky space-y-[var(--kb-space-4)] min-w-0"
+            style={{ top: 'calc(var(--kb-header-height) + 4.25rem)' }}
+            aria-label="Match interaction panel"
+          >
+            <nav
+              className="flex items-center gap-[var(--kb-space-1)] p-[var(--kb-space-1)] kb-surface-card"
+              aria-label="Side panel tabs"
+            >
+              <div
+                role="tablist"
+                aria-label="Match desktop tabs"
+                className="grid grid-cols-4 gap-[var(--kb-space-1)] w-full"
+              >
+                {DESKTOP_SIDE_TABS.map((tab, index) => {
+                  const isActive = tab.id === desktopSideTabId;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        desktopTabRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`tab-desktop-${tab.id}`}
+                      aria-selected={isActive}
+                      aria-controls={`desktop-panel-${tab.id}`}
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => onTabChange(tab.id)}
+                      onKeyDown={(e) =>
+                        handleTabKeyDown(e, index, desktopTabRefs, DESKTOP_SIDE_TABS)
+                      }
+                      className={`kb-focusable inline-flex items-center justify-center gap-1.5 py-[var(--kb-space-2)] px-[var(--kb-space-2)] text-xs font-semibold ${
+                        isActive ? 'kb-tab-active' : 'kb-tab-idle'
+                      }`}
+                      style={{
+                        minHeight: '2.75rem',
+                        borderRadius: 'var(--kb-radius-md)',
+                        border: 'none',
+                        cursor: 'pointer',
+                        transition: 'all var(--kb-transition-fast)',
+                      }}
+                    >
+                      <TabIcon id={tab.id} />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+
+            <section
+              key={desktopSideTabId}
+              role="tabpanel"
+              id={`desktop-panel-${desktopSideTabId}`}
+              aria-labelledby={`tab-desktop-${desktopSideTabId}`}
+              className="kb-panel-enter"
+            >
+              {renderSidePanel(desktopSideTabId)}
+            </section>
+          </aside>
+        </div>
+
+        {/* Mobile / Tablet (< 1024px): Single-column active tab panel */}
         <section
           key={currentTab.id}
           role="tabpanel"
           id={`panel-${currentTab.id}`}
-          aria-labelledby={`tab-desktop-${currentTab.id}`}
-          className="kb-panel-enter"
+          aria-labelledby={`tab-mobile-${currentTab.id}`}
+          className="lg:hidden kb-panel-enter"
         >
-          {renderPanelContent()}
+          {currentTab.id === 'live' ? renderFeedColumn() : renderSidePanel(currentTab.id)}
         </section>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile / Tablet Bottom 5-Tab Bar */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md"
         aria-label="Match sections"
         style={{
           backgroundColor: 'rgba(13, 18, 32, 0.96)',
@@ -684,7 +756,7 @@ export default function Match({
                 aria-controls={`panel-${tab.id}`}
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => onTabChange(tab.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, index, mobileTabRefs)}
+                onKeyDown={(e) => handleTabKeyDown(e, index, mobileTabRefs, MATCH_TABS)}
                 className={`kb-focusable flex flex-col items-center justify-center gap-[var(--kb-space-1)] py-[var(--kb-space-1)] px-[var(--kb-space-1)] text-[11px] font-semibold ${
                   isActive ? 'kb-tab-active' : 'kb-tab-idle'
                 }`}
