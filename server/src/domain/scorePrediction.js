@@ -1,6 +1,6 @@
 // Pure prediction scoring helpers — zero DB, Express, WebSocket, or AI imports.
 
-export const BUCKETS = Object.freeze(['0-5', '6-10', '11-15', '16+']);
+export const BUCKETS = Object.freeze(['0-5', '6-10', '11+']);
 
 export function getBucketIndex(runs) {
   if (typeof runs !== 'number' || !Number.isInteger(runs) || runs < 0) {
@@ -9,8 +9,7 @@ export function getBucketIndex(runs) {
 
   if (runs <= 5) return 0;
   if (runs <= 10) return 1;
-  if (runs <= 15) return 2;
-  return 3;
+  return 2;
 }
 
 export function getBucketForRuns(runs) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const BUCKETS = ['0-5', '6-10', '11-15', '16+'];
+const BUCKETS = ['0-5', '6-10', '11+'];
 const DEMO_MATCH_ID = 'demo';
 
 function getStatusBadge(pred) {
@@ -246,7 +246,7 @@ export default function Predict({
           <div
             role="radiogroup"
             aria-label={`Run range buckets for over ${nextPredictOver ?? ''}`}
-            className="grid grid-cols-2 sm:grid-cols-4 gap-[var(--kb-space-3)]"
+            className="grid grid-cols-3 gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)]"
           >
             {BUCKETS.map((bucket) => {
               const isSelected = selectedBucket === bucket;

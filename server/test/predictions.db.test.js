@@ -99,7 +99,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
         userId: user._id,
         innings: 1,
         over: 3,
-        bucket: '11-15',
+        bucket: '11+',
       })
     ).rejects.toMatchObject({ code: 11000 });
 
@@ -110,7 +110,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
       userId: user._id,
       innings: 1,
       over: 3,
-      bucket: '11-15',
+      bucket: '11+',
     });
     expect(nextCycle.cycle).toBe(2);
   });
@@ -130,8 +130,8 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
 
     await Prediction.insertMany([
       { matchId: 'demo', cycle: 1, userId: u1._id, innings: 1, over: 2, bucket: '6-10', createdAt: beforeLock },
-      { matchId: 'demo', cycle: 1, userId: u2._id, innings: 1, over: 2, bucket: '11-15', createdAt: beforeLock },
-      { matchId: 'demo', cycle: 1, userId: u3._id, innings: 1, over: 2, bucket: '16+', createdAt: beforeLock },
+      { matchId: 'demo', cycle: 1, userId: u2._id, innings: 1, over: 2, bucket: '11+', createdAt: beforeLock },
+      { matchId: 'demo', cycle: 1, userId: u3._id, innings: 1, over: 2, bucket: '0-5', createdAt: beforeLock },
     ]);
 
     const run1 = await scoreOverPredictions({
@@ -153,7 +153,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
     const p3 = await Prediction.findOne({ userId: u3._id }).lean();
     expect(p1.points).toBe(10);
     expect(p2.points).toBe(3);
-    expect(p3.points).toBe(0);
+    expect(p3.points).toBe(3);
     expect(p1.status).toBe('scored');
 
     // Second run must update 0 rows and preserve exact points
@@ -239,7 +239,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
     const voidedDoc = await Prediction.findOne({ userId: u1._id, over: 5 }).lean();
     expect(voidedDoc.status).toBe('voided');
 
-    // Partial over 4 (3 balls bowled totaling 12 runs -> bucket "11-15")
+    // Partial over 4 (3 balls bowled totaling 12 runs -> bucket "11+")
     await Promise.all([
       makeBall({ seq: 10, over: 4, ball: 1, runs: 4 }),
       makeBall({ seq: 11, over: 4, ball: 2, runs: 2 }),
@@ -251,7 +251,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
       userId: u1._id,
       innings: 1,
       over: 4,
-      bucket: '11-15',
+      bucket: '11+',
       createdAt: new Date(1_700_000_000_000),
     });
 
@@ -264,7 +264,7 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
     });
     expect(partial).toEqual({
       actualRuns: 12,
-      actualBucket: '11-15',
+      actualBucket: '11+',
       scored: 1,
       voided: 0,
     });

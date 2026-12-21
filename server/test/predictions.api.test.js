@@ -103,6 +103,8 @@ describe('Predictions and Leaderboard REST API', () => {
 
       const badPayloads = [
         undefined,
+        { over: 1, bucket: '11-15' },
+        { over: 1, bucket: '16+' },
         { over: 1, bucket: '99+' },
         { over: 0, bucket: '0-5' },
         { over: 21, bucket: '0-5' },
@@ -142,7 +144,7 @@ describe('Predictions and Leaderboard REST API', () => {
       const p2 = await request(app)
         .post('/api/matches/demo/predictions')
         .set('Authorization', `Bearer ${fan2Token}`)
-        .send({ over: 1, bucket: '11-15', innings: 1 });
+        .send({ over: 1, bucket: '11+', innings: 1 });
       expect(p2.status).toBe(201);
 
       // Duplicate by same user -> 409
@@ -188,7 +190,7 @@ describe('Predictions and Leaderboard REST API', () => {
         request(app)
           .post('/api/matches/demo/predictions')
           .set('Authorization', `Bearer ${fan1Token}`)
-          .send({ over: 1, bucket: '11-15' }),
+          .send({ over: 1, bucket: '11+' }),
       ]);
 
       const statuses = [a.status, b.status].sort();
@@ -243,7 +245,7 @@ describe('Predictions and Leaderboard REST API', () => {
       await request(app)
         .post('/api/matches/demo/predictions')
         .set('Authorization', `Bearer ${fan2Token}`)
-        .send({ over: 1, bucket: '16+' });
+        .send({ over: 1, bucket: '11+' });
 
       const mine = await request(app)
         .get('/api/matches/demo/predictions/me')

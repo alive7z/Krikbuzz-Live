@@ -38,7 +38,7 @@ Fans can watch live ball-by-ball updates, check the live scoreboard, read fan ch
   - Reconnecting React hook with exponential backoff + jitter, `online`/`offline` handling, gap-triggered resync, and a delayed `"Reconnecting…"` banner.
 - **Next-Over Predictions & Live Leaderboard**
   - Overs are **1-indexed** (`1..20`) and lock atomically *before* ball 1 is bowled.
-  - Fixed run buckets: `["0-5", "6-10", "11-15", "16+"]`.
+  - Fixed run buckets: `["0-5", "6-10", "11+"]`.
   - Scoring: **10 pts** exact match, **3 pts** neighbouring bucket (`|diff| === 1`), **0 pts** otherwise.
   - Unique compound index prevents duplicate predictions even under concurrent requests.
   - Late predictions (`createdAt >= lockedAt`) are voided at scoring time; partial overs (mid-over innings end) score runs made so far; unstarted future overs are voided.

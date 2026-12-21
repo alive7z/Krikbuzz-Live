@@ -231,7 +231,7 @@ describe('Simulator over locking, prediction scoring, and broadcasts', () => {
 
     await Prediction.insertMany([
       { matchId: 'demo', cycle: 1, userId: user._id, innings: 2, over: 1, bucket: '6-10', createdAt: past },
-      { matchId: 'demo', cycle: 1, userId: user._id, innings: 2, over: 2, bucket: '11-15', createdAt: past },
+      { matchId: 'demo', cycle: 1, userId: user._id, innings: 2, over: 2, bucket: '11+', createdAt: past },
     ]);
 
     const events = [];
