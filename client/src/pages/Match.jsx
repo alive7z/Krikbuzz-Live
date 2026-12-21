@@ -26,6 +26,12 @@ import {
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from '../utils/offlineSnapshot.js';
+import {
+  SOUND_STORAGE_KEY,
+  getSoundEventForBall,
+  playMatchSound,
+  unlockAndPingSound,
+} from '../utils/soundEffects.js';
 
 const LIVE_SUB_TABS = [
   { id: 'feed', label: 'Feed' },
@@ -183,7 +189,37 @@ export default function Match({
   const [announcement, setAnnouncement] = useState('');
   const [reactionBurst, setReactionBurst] = useState(null);
   const [lastBallLatencyMs, setLastBallLatencyMs] = useState(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    try {
+      return window.localStorage.getItem(SOUND_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
+  const maxSeqOnConnectRef = useRef(null);
+  const lastSoundAtRef = useRef(0);
   const reactionBurstIdRef = useRef(0);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  function handleToggleSound() {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundEnabledRef.current = next;
+    try {
+      window.localStorage?.setItem(SOUND_STORAGE_KEY, next ? 'true' : 'false');
+    } catch {
+      // Ignore storage failures.
+    }
+    if (next) {
+      // Synchronously unlock Web Audio inside the click gesture.
+      unlockAndPingSound();
+    }
+  }
 
   const currentTab = MATCH_TABS.find((t) => t.id === activeTab) || MATCH_TABS[0];
   const desktopSideTabId = currentTab.id === 'live' ? 'predict' : currentTab.id;
@@ -212,7 +248,14 @@ export default function Match({
       };
       setOfflineSnapshotMeta(null);
       setMatch(activeMatch);
-      setInitialLastSeq((prev) => (prev === null ? activeMatch.lastSeq ?? 0 : prev));
+      setInitialLastSeq((prev) => {
+        if (prev === null) {
+          const baseline = activeMatch.lastSeq ?? 0;
+          maxSeqOnConnectRef.current = baseline;
+          return baseline;
+        }
+        return prev;
+      });
     } catch (err) {
       const snapshot = loadOfflineSnapshot();
       if (snapshot && snapshot.match) {
@@ -568,8 +611,25 @@ export default function Match({
 
         if (msg.seq > latestSeqRef.current) {
           latestSeqRef.current = msg.seq;
+          const nowMs = Date.now();
           if (typeof msg.ts === 'number' && Number.isFinite(msg.ts)) {
-            setLastBallLatencyMs(Math.max(0, Date.now() - msg.ts));
+            setLastBallLatencyMs(Math.max(0, nowMs - msg.ts));
+          }
+          const isFreshLive =
+            maxSeqOnConnectRef.current !== null &&
+            msg.seq > maxSeqOnConnectRef.current &&
+            typeof msg.ts === 'number' &&
+            Math.abs(nowMs - msg.ts) < 20_000;
+          const soundEvent = getSoundEventForBall(msg, {
+            enabled: soundEnabledRef.current,
+            isDemoActive: !viewingRealRef.current,
+            isFreshLive,
+            lastPlayedAtMs: lastSoundAtRef.current,
+            nowMs,
+          });
+          if (soundEvent) {
+            lastSoundAtRef.current = nowMs;
+            playMatchSound(soundEvent);
           }
           setMatch((prev) =>
             prev
@@ -690,6 +750,14 @@ export default function Match({
           setMatch((prev) =>
             prev ? { ...prev, lastSummary: msg.summary } : prev
           );
+          const nowMs = Date.now();
+          if (
+            soundEnabledRef.current &&
+            nowMs - lastSoundAtRef.current >= 1500
+          ) {
+            lastSoundAtRef.current = nowMs;
+            playMatchSound('innings_end');
+          }
         }
         return;
       }
@@ -708,6 +776,12 @@ export default function Match({
   );
 
   const handleReconnect = useCallback(() => {
+    if (latestSeqRef.current >= 0) {
+      maxSeqOnConnectRef.current = Math.max(
+        maxSeqOnConnectRef.current ?? 0,
+        latestSeqRef.current
+      );
+    }
     fetchMatch();
     fetchScorecard();
     fetchOtherMatches();
@@ -1090,6 +1164,39 @@ export default function Match({
           </div>
 
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Mute match sound and haptics' : 'Enable match sound and haptics'}
+              title="Sound & haptics (iOS silent switch mutes Web Audio)"
+              className="kb-focusable inline-flex items-center justify-center rounded-full shrink-0"
+              style={{
+                minHeight: '2.75rem',
+                minWidth: '2.75rem',
+                border: soundEnabled
+                  ? '1px solid transparent'
+                  : '1px solid var(--kb-border-strong)',
+                backgroundImage: soundEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                backgroundColor: soundEnabled ? 'transparent' : 'var(--kb-bg-elevated)',
+                color: 'var(--kb-text)',
+                cursor: 'pointer',
+              }}
+            >
+              {soundEnabled ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" />
+                  <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+              )}
+            </button>
             <TelemetryDrawer
               socketStatus={socketStatus}
               reconnectAttempt={reconnectAttempt}
