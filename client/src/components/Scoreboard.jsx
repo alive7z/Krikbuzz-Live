@@ -225,6 +225,8 @@ export default function Scoreboard({
           <span className="kb-status-pill">
             {innings === 2 ? '2nd Inn' : '1st Inn'}
           </span>
+
+          <span className="kb-status-pill">Simulated</span>
         </div>
 
         {home && away && (
