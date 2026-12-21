@@ -2,6 +2,8 @@ import { z } from 'zod';
 import defaultGateway, { parseJsonSafe } from './gateway.js';
 import { Match } from '../models/Match.js';
 import { Ball } from '../models/Ball.js';
+import { ExternalCache } from '../models/ExternalCache.js';
+import { EXTERNAL_CACHE_ID } from '../live/cricketDataSync.js';
 import {
   ASK_FALLBACK,
   ASK_INTENTS,
@@ -355,15 +357,104 @@ function buildAskUserPrompt(question) {
   ].join('\n');
 }
 
+function formatRealApiScore(s) {
+  const parts = [];
+  const label = s.inning || 'Innings';
+  parts.push(`${label}: ${s.runs}/${s.wickets} (${s.overs} ov, RR ${Number(s.runRate ?? 0).toFixed(2)})`);
+  return parts.join('');
+}
+
+function answerFromRealApiMatch(question, apiMatch) {
+  const q = String(question ?? '').trim().toLowerCase();
+  const scores = Array.isArray(apiMatch?.score) ? apiMatch.score : [];
+  const teams = Array.isArray(apiMatch?.teams) ? apiMatch.teams : [];
+  const status = String(apiMatch?.status ?? '').trim();
+  const matchName = String(apiMatch?.name ?? teams.join(' vs ')).trim();
+  const venue = String(apiMatch?.venue ?? '').trim();
+  const format = String(apiMatch?.matchType ?? '').toUpperCase();
+
+  if (/\b(?:who\s+won|winner|result|status|what\s+happened|match\s+update)\b/i.test(q)) {
+    if (status) {
+      const scoreText = scores.length > 0 ? ` (${scores.map(formatRealApiScore).join(' · ')})` : '';
+      return `${status}${scoreText}.`;
+    }
+    if (apiMatch.matchEnded) return `${matchName} has finished.`;
+    if (!apiMatch.matchStarted) return `${matchName} has not started yet.`;
+    return `${matchName} is live.`;
+  }
+
+  if (/\b(?:venue|where|stadium|ground|city|played\s+at)\b/i.test(q)) {
+    return venue ? `${matchName} is at ${venue}.` : ASK_FALLBACK;
+  }
+
+  if (/\b(?:format|match\s*type|odi|t20|test)\b/i.test(q) && /\b(?:what|which|is\s+this)\b/i.test(q)) {
+    return format ? `This is a ${format} match: ${matchName}.` : ASK_FALLBACK;
+  }
+
+  // Team-specific score lookup (case-insensitive)
+  for (let i = 0; i < teams.length; i += 1) {
+    const team = String(teams[i] ?? '').trim();
+    const shortName = String(apiMatch?.shortNames?.[i] ?? '').trim();
+    if (!team) continue;
+    const teamHit = q.includes(team.toLowerCase()) || (shortName && new RegExp(`\\b${shortName.toLowerCase()}\\b`).test(q));
+    if (teamHit && /\b(?:score|runs?|wickets?|overs?|did|make|made|total)\b/i.test(q)) {
+      const matching = scores.find((s) =>
+        String(s.inning ?? '').toLowerCase().includes(team.toLowerCase())
+      );
+      if (matching) {
+        return `${team}: ${matching.runs}/${matching.wickets} (${matching.overs} ov, RR ${Number(matching.runRate ?? 0).toFixed(2)}).`;
+      }
+      if (!apiMatch.matchStarted) {
+        return `${team} have not batted yet — ${matchName} has not started.`;
+      }
+      return ASK_FALLBACK;
+    }
+  }
+
+  if (/\b(?:run\s*rate|crr|rr|scoring\s*rate)\b/i.test(q)) {
+    if (scores.length === 0) return 'No overs bowled yet.';
+    const latest = scores[scores.length - 1];
+    return `${latest.inning || 'Latest innings'} run rate is ${Number(latest.runRate ?? 0).toFixed(2)} (${latest.runs}/${latest.wickets} in ${latest.overs} ov).`;
+  }
+
+  if (/\b(?:target|need|to\s+win)\b/i.test(q)) {
+    if (apiMatch.matchEnded) {
+      return status ? `Match finished — ${status}.` : `${matchName} has finished.`;
+    }
+    if (!apiMatch.matchStarted) {
+      return `${matchName} has not started yet.`;
+    }
+    if (scores.length >= 2) {
+      const target = Number(scores[0].runs ?? 0) + 1;
+      const needed = Math.max(0, target - Number(scores[1].runs ?? 0));
+      return `Target is ${target}. ${needed} run${needed === 1 ? '' : 's'} needed.`;
+    }
+    return 'No target is set yet.';
+  }
+
+  if (/\b(?:score|scores|how\s+many\s+runs)\b/i.test(q) && !/\b(?:kohli|rao|sharma|singh|patel|did\s+\w+\s+score)\b/i.test(q)) {
+    if (scores.length === 0) {
+      return apiMatch.matchStarted
+        ? `${matchName} — no score reported yet.`
+        : `${matchName} has not started yet.`;
+    }
+    const suffix = status ? ` — ${status}` : '';
+    return `${scores.map(formatRealApiScore).join(' · ')}${suffix}.`;
+  }
+
+  return null;
+}
+
 /**
  * 4-step Ask-the-match pipeline:
  *   1. Deterministic pattern fast-path (0 AI calls).
  *   2. AI intent-only JSON classification (no numbers/prose trusted).
- *   3. Exact MongoDB Ball computation + template sentence.
+ *   3. Exact MongoDB Ball computation or real API match snapshot.
  *   4. Strict refusal for unknown/off-topic/invalid questions.
  */
 export async function askMatch({
   matchId,
+  externalId = null,
   question,
   gateway = defaultGateway,
 } = {}) {
@@ -372,11 +463,81 @@ export async function askMatch({
     return { notFound: true, answer: null, source: 'not_found' };
   }
 
-  // Refuse out-of-scope questions and non-squad players BEFORE pattern matching or AI calls.
-  if (
-    isOutOfScopeQuestion(question) ||
-    mentionsUnknownPlayer(question, match.squads)
-  ) {
+  // Refuse out-of-scope questions BEFORE pattern matching or AI calls.
+  if (isOutOfScopeQuestion(question)) {
+    return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
+  }
+
+  // Real CricketData mode: answer from the actual selected external match snapshot first.
+  let realApiMatch = null;
+  if (externalId || match.source === 'cricketdata') {
+    const cacheDoc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();
+    const targetExternalId = externalId || match.externalId;
+    realApiMatch =
+      (Array.isArray(cacheDoc?.matches) ? cacheDoc.matches : []).find(
+        (m) => m.id === targetExternalId
+      ) || null;
+
+    if (!realApiMatch && match.source === 'cricketdata') {
+      realApiMatch = {
+        id: match.externalId,
+        name: `${match.teams?.home?.name ?? ''} vs ${match.teams?.away?.name ?? ''}`.trim(),
+        matchType: match.matchType ?? '',
+        venue: match.venue ?? '',
+        teams: [match.teams?.home?.name, match.teams?.away?.name].filter(Boolean),
+        shortNames: [match.teams?.home?.shortName, match.teams?.away?.shortName].filter(Boolean),
+        score: Array.isArray(match.state?.apiScores) ? match.state.apiScores : [],
+        status: match.statusText ?? '',
+        matchStarted: Boolean(match.state?.matchStarted ?? match.state?.status !== 'upcoming'),
+        matchEnded: Boolean(match.state?.matchEnded ?? match.state?.status === 'ended'),
+      };
+    }
+
+    if (realApiMatch) {
+      const directRealAnswer = answerFromRealApiMatch(question, realApiMatch);
+      if (directRealAnswer) {
+        return { notFound: false, answer: directRealAnswer, source: 'api_snapshot' };
+      }
+
+      // Ask AI to map free-form wording into one of our safe intents using real match context.
+      const aiRealResult = await gateway.callAI({
+        feature: 'ask',
+        timeoutMs: 3500,
+        temperature: 0,
+        jsonMode: true,
+        systemPrompt: [
+          'You classify cricket match questions into one intent ONLY.',
+          'Allowed intents: score, target, run_rate, result, venue, format, unknown.',
+          `Active match: ${realApiMatch.name} (${realApiMatch.status || 'in progress'}).`,
+          'If asking for player stats, ball-by-ball details, predictions, opinions, or other matches, return intent "unknown".',
+          'Reply ONLY strict JSON: {"intent":"...","player":null,"innings":null}.',
+        ].join(' '),
+        userPrompt: buildAskUserPrompt(question),
+      });
+
+      if (aiRealResult?.ok && typeof aiRealResult.text === 'string') {
+        const parsed = parseJsonSafe(aiRealResult.text);
+        const mapped = {
+          score: 'What is the score?',
+          target: 'What is the target?',
+          run_rate: 'What is the run rate?',
+          result: 'What is the result?',
+          venue: 'Where is the venue?',
+          format: 'What format is this match?',
+        }[parsed?.intent];
+        if (mapped) {
+          const answer = answerFromRealApiMatch(mapped, realApiMatch);
+          if (answer && answer !== ASK_FALLBACK) {
+            return { notFound: false, answer, source: 'ai' };
+          }
+        }
+      }
+      return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
+    }
+  }
+
+  // Refuse non-squad players BEFORE pattern matching or AI calls.
+  if (mentionsUnknownPlayer(question, match.squads)) {
     return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
   }
 

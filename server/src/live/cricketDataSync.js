@@ -1,13 +1,18 @@
-import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { ExternalCache } from '../models/ExternalCache.js';
 import { Match } from '../models/Match.js';
 import { calcRunRate } from '../domain/stats.js';
 
 export const EXTERNAL_CACHE_ID = 'cricketdata_current_matches';
 const CRICAPI_BASE = 'https://api.cricapi.com/v1/currentMatches';
+const CRICAPI_SCORECARD_BASE = 'https://api.cricapi.com/v1/match_scorecard';
 const DEFAULT_POLL_INTERVAL_MS = 1_800_000; // 30 min -> max 48 hits/day on 100/day free tier
 const DEFAULT_MAX_DAILY_HITS = 90;
 const DEFAULT_TIMEOUT_MS = 8000;
+const PAGE_SIZE = 25;
+
+// In-memory scorecard cache per external matchId (prevents repeated upstream hits).
+const scorecardCache = new Map();
+const SCORECARD_TTL_MS = 5 * 60_000;
 
 function parsePositiveInt(raw, fallback) {
   if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
@@ -36,6 +41,25 @@ function deriveShortName(teamName) {
     .join('')
     .slice(0, 4)
     .toUpperCase();
+}
+
+export function cleanInningLabel(rawLabel) {
+  const cleaned = String(rawLabel ?? '').trim();
+  if (!cleaned) return '';
+  // Normalize labels like "Philippines,Singapore Inning 1" or "singapore Inning 1"
+  const match = cleaned.match(/^(.*?)\s+Inning\s*(\d+)$/i);
+  const teamPart = (match ? match[1] : cleaned).trim();
+  const innPart = match ? `Innings ${match[2]}` : '';
+  const titledTeams = teamPart
+    .split(',')
+    .map((part) =>
+      part
+        .trim()
+        .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
+    )
+    .filter(Boolean)
+    .join(' / ');
+  return innPart ? `${titledTeams} ${innPart}` : titledTeams;
 }
 
 export function oversToLegalBalls(oversVal) {
@@ -85,11 +109,16 @@ export function normalizeCricketDataMatch(raw) {
           const runsVal = s.r ?? s.runs;
           const wicketsVal = s.w ?? s.wickets;
           const oversVal = s.o ?? s.overs;
+          const runs = Number.isFinite(Number(runsVal)) ? Number(runsVal) : 0;
+          const wickets = Number.isFinite(Number(wicketsVal)) ? Number(wicketsVal) : 0;
+          const overs = oversVal !== undefined && oversVal !== null ? String(oversVal) : '0';
+          const legalBalls = oversToLegalBalls(overs);
           return {
-            inning: typeof s.inning === 'string' ? s.inning : '',
-            runs: Number.isFinite(Number(runsVal)) ? Number(runsVal) : 0,
-            wickets: Number.isFinite(Number(wicketsVal)) ? Number(wicketsVal) : 0,
-            overs: oversVal !== undefined && oversVal !== null ? String(oversVal) : '0',
+            inning: cleanInningLabel(s.inning),
+            runs,
+            wickets,
+            overs,
+            runRate: calcRunRate(runs, legalBalls),
           };
         })
     : [];
@@ -142,10 +171,18 @@ function getPhaseRank(m) {
   return 2; // Ended last
 }
 
+function getFormatWeight(matchType) {
+  const t = String(matchType ?? '').toLowerCase();
+  if (t === 'test') return 15;
+  if (t === 'odi') return 10;
+  if (t === 't20i') return 8;
+  if (t === 't20') return 5;
+  return 0;
+}
+
 export function getMatchImportance(m) {
   let score = 0;
   const name = String(m?.name ?? '');
-  const type = String(m?.matchType ?? '').toLowerCase();
 
   if (KNOCKOUT_RE.test(name)) score += 40;
   if (MAJOR_EVENT_RE.test(name)) score += 35;
@@ -161,9 +198,7 @@ export function getMatchImportance(m) {
     score += Math.min(2, majorCount) * 15;
   }
 
-  if (type === 'test' || type === 'odi' || type === 't20i') score += 10;
-  else if (type === 't20') score += 5;
-
+  score += getFormatWeight(m?.matchType);
   if (Array.isArray(m?.score) && m.score.length > 0) score += 10;
   return score;
 }
@@ -187,7 +222,7 @@ function compareMatches(a, b) {
     // Upcoming: soonest first.
     return (tsA || Infinity) - (tsB || Infinity);
   }
-  // Live / ended: most recent first.
+  // Live / ended: newest first.
   return tsB - tsA;
 }
 
@@ -201,23 +236,6 @@ export function pickFeaturedMatch(matches) {
   const candidates = matches.filter((m) => m && m.id && m.teams.length > 0);
   if (candidates.length === 0) return null;
   return [...candidates].sort(compareMatches)[0];
-}
-
-function buildSnapshotSummary(match, latestScore) {
-  const homeShort = match.shortNames?.[0] || deriveShortName(match.teams?.[0]);
-  const awayShort = match.shortNames?.[1] || deriveShortName(match.teams?.[1]);
-
-  if (!latestScore) {
-    return match.status || `${homeShort} vs ${awayShort} — waiting for score update.`;
-  }
-
-  const parts = match.score.slice(0, 2).map((s) => {
-    const label = s.inning ? s.inning.replace(/\s+Inning\s+\d+$/i, '') : `${homeShort}`;
-    return `${label} ${s.runs}/${s.wickets} (${s.overs} ov)`;
-  });
-
-  const scoreLine = parts.join(' vs ');
-  return match.status ? `${scoreLine} — ${match.status}` : scoreLine;
 }
 
 function getUtcDay(ms) {
@@ -254,12 +272,101 @@ function fetchWithTimeout(fetchImpl, url, timeoutMs) {
     });
 }
 
+export async function fetchScorecardForMatch({
+  externalId,
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  clockFn = () => Date.now(),
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  logger = console,
+} = {}) {
+  const id = String(externalId ?? '').trim();
+  if (!id) {
+    return { available: false, reason: 'No external match selected', batters: [], bowler: null, inningsData: [] };
+  }
+
+  const now = clockFn();
+  const cached = scorecardCache.get(id);
+  if (cached && now - cached.fetchedAtMs < SCORECARD_TTL_MS) {
+    return cached.payload;
+  }
+
+  const apiKey = String(env.CRICKETDATA_API_KEY ?? '').trim();
+  if (!apiKey) {
+    return { available: false, reason: 'API key missing', batters: [], bowler: null, inningsData: [] };
+  }
+
+  const url = `${CRICAPI_SCORECARD_BASE}?apikey=${encodeURIComponent(apiKey)}&id=${encodeURIComponent(id)}`;
+  try {
+    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
+    if (!res?.ok) {
+      logger?.warn?.(`[cricketdata] scorecard failed (http_${res?.status ?? 'error'})`);
+      return { available: false, reason: 'Scorecard unavailable right now', batters: [], bowler: null, inningsData: [] };
+    }
+    const json = await res.json();
+    if (json && typeof json === 'object' && 'apikey' in json) {
+      delete json.apikey;
+    }
+    const cards = Array.isArray(json?.data?.scorecard) ? json.data.scorecard : [];
+    if (json?.status !== 'success' || cards.length === 0) {
+      const payload = {
+        available: false,
+        reason: 'Detailed scorecard not provided by API for this match',
+        batters: [],
+        bowler: null,
+        inningsData: [],
+      };
+      scorecardCache.set(id, { fetchedAtMs: now, payload });
+      return payload;
+    }
+
+    const latest = cards[cards.length - 1];
+    const batters = (Array.isArray(latest?.batting) ? latest.batting : [])
+      .filter((b) => b && (b.batsman?.name || b.name))
+      .map((b) => ({
+        name: b.batsman?.name || b.name,
+        runs: Number(b.r ?? 0),
+        balls: Number(b.b ?? 0),
+        fours: Number(b['4s'] ?? 0),
+        sixes: Number(b['6s'] ?? 0),
+        strikeRate: Number(b.sr ?? 0),
+        onStrike: false,
+      }));
+    const bowlingList = Array.isArray(latest?.bowling) ? latest.bowling : [];
+    const topBowler = bowlingList[0]
+      ? {
+          name: bowlingList[0].bowler?.name || bowlingList[0].name || '',
+          overs: String(bowlingList[0].o ?? '0'),
+          runs: Number(bowlingList[0].r ?? 0),
+          wickets: Number(bowlingList[0].w ?? 0),
+          economy: Number(bowlingList[0].eco ?? 0),
+        }
+      : null;
+
+    const payload = {
+      available: true,
+      reason: null,
+      batters: batters.slice(0, 2),
+      bowler: topBowler?.name ? topBowler : null,
+      inningsData: cards.map((c) => ({
+        inning: cleanInningLabel(c.inning),
+        battingCount: Array.isArray(c.batting) ? c.batting.length : 0,
+        bowlingCount: Array.isArray(c.bowling) ? c.bowling.length : 0,
+      })),
+    };
+    scorecardCache.set(id, { fetchedAtMs: now, payload });
+    return payload;
+  } catch (err) {
+    logger?.warn?.(`[cricketdata] scorecard error: ${sanitizeLogText(err?.message, apiKey)}`);
+    return { available: false, reason: 'Scorecard unavailable right now', batters: [], bowler: null, inningsData: [] };
+  }
+}
+
 export function createCricketDataSync({
   matchId = 'demo',
   env = process.env,
   fetchImpl = globalThis.fetch,
   clockFn = () => Date.now(),
-  onBall = () => {},
   onEvent = () => {},
   logger = console,
 } = {}) {
@@ -274,6 +381,10 @@ export function createCricketDataSync({
   let lastKnownHitsToday = 0;
   let lastKnownUtcDay = '';
 
+  function safeLog(detail, apiKey) {
+    logger?.log?.(`[cricketdata] ${sanitizeLogText(detail, apiKey)}`);
+  }
+
   function safeWarn(detail, apiKey) {
     logger?.warn?.(`[cricketdata] ${sanitizeLogText(detail, apiKey)}`);
   }
@@ -284,6 +395,22 @@ export function createCricketDataSync({
       lastKnownHitsToday = Number(cacheDoc.hitsToday ?? 0);
       lastKnownUtcDay = String(cacheDoc.utcDay ?? '');
     }
+  }
+
+  async function fetchPage(apiKey, offset) {
+    const url = `${CRICAPI_BASE}?apikey=${encodeURIComponent(apiKey)}&offset=${offset}`;
+    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
+    if (!res?.ok) {
+      throw new Error(`http_${res?.status ?? 'error'}`);
+    }
+    const json = await res.json();
+    if (json && typeof json === 'object' && 'apikey' in json) {
+      delete json.apikey;
+    }
+    if (json?.status !== 'success' || !Array.isArray(json?.data)) {
+      throw new Error('invalid_response');
+    }
+    return json;
   }
 
   async function performSync() {
@@ -305,35 +432,35 @@ export function createCricketDataSync({
       return { synced: false, changed: false, reason: 'daily_quota_reached' };
     }
 
-    const url = `${CRICAPI_BASE}?apikey=${encodeURIComponent(apiKey)}&offset=0`;
-    let payload;
+    let rawList = [];
+    let totalRows = 0;
+    let hitsLimit = 100;
+    let pagesFetched = 0;
+
     try {
-      const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
-      if (!res?.ok) {
-        safeWarn(`upstream failed (http_${res?.status ?? 'error'})`, apiKey);
-        await ExternalCache.updateOne(
-          { _id: EXTERNAL_CACHE_ID },
-          { $set: { stale: true } }
-        ).catch(() => {});
-        return { synced: false, changed: false, reason: `http_${res?.status ?? 'error'}` };
+      const page1 = await fetchPage(apiKey, 0);
+      pagesFetched += 1;
+      rawList = [...page1.data];
+      totalRows = Number(page1.info?.totalRows ?? rawList.length);
+      hitsLimit = Number(page1.info?.hitsLimit ?? 100);
+      if (Number.isFinite(Number(page1.info?.hitsToday))) {
+        lastKnownHitsToday = Number(page1.info.hitsToday);
+      } else {
+        lastKnownHitsToday += 1;
       }
 
-      const json = await res.json();
-      // Immediately discard echoed apikey so it can never be logged or leaked.
-      if (json && typeof json === 'object' && 'apikey' in json) {
-        delete json.apikey;
+      // Safe bounded pagination: fetch page 2 only when page 1 has no live matches and quota allows.
+      const hasLiveOnPage1 = rawList.some((m) => m?.matchStarted && !m?.matchEnded);
+      if (!hasLiveOnPage1 && totalRows > PAGE_SIZE && lastKnownHitsToday < Math.max(0, maxDailyHits - 20)) {
+        const page2 = await fetchPage(apiKey, PAGE_SIZE);
+        pagesFetched += 1;
+        rawList.push(...page2.data);
+        if (Number.isFinite(Number(page2.info?.hitsToday))) {
+          lastKnownHitsToday = Number(page2.info.hitsToday);
+        } else {
+          lastKnownHitsToday += 1;
+        }
       }
-
-      if (json?.status !== 'success' || !Array.isArray(json?.data)) {
-        safeWarn('upstream returned non-success status', apiKey);
-        await ExternalCache.updateOne(
-          { _id: EXTERNAL_CACHE_ID },
-          { $set: { stale: true } }
-        ).catch(() => {});
-        return { synced: false, changed: false, reason: 'invalid_response' };
-      }
-
-      payload = json;
     } catch (err) {
       safeWarn(err?.message || 'network_error', apiKey);
       await ExternalCache.updateOne(
@@ -343,27 +470,32 @@ export function createCricketDataSync({
       return { synced: false, changed: false, reason: 'upstream_error' };
     }
 
-    const hitsToday = Number(payload.info?.hitsToday);
-    const hitsLimit = Number(payload.info?.hitsLimit);
-    if (Number.isFinite(hitsToday)) {
-      lastKnownHitsToday = hitsToday;
-    } else {
-      lastKnownHitsToday += 1;
+    // Deduplicate matches by id across pages.
+    const byId = new Map();
+    for (const raw of rawList) {
+      const norm = normalizeCricketDataMatch(raw);
+      if (norm.id && !byId.has(norm.id)) {
+        byId.set(norm.id, norm);
+      }
     }
+    const sortedMatches = sortExternalMatches([...byId.values()]);
+    const liveCount = sortedMatches.filter((m) => m.matchStarted && !m.matchEnded).length;
+    const upcomingCount = sortedMatches.filter((m) => !m.matchStarted && !m.matchEnded).length;
+    const endedCount = sortedMatches.filter((m) => m.matchEnded).length;
 
-    const normalized = payload.data
-      .map(normalizeCricketDataMatch)
-      .filter((m) => m.id);
-    const sortedForRow = sortExternalMatches(normalized);
+    safeLog(
+      `quota ${lastKnownHitsToday}/${hitsLimit} totalRows=${totalRows} pages=${pagesFetched} live=${liveCount} upcoming=${upcomingCount} ended=${endedCount}`,
+      apiKey
+    );
 
     await ExternalCache.updateOne(
       { _id: EXTERNAL_CACHE_ID },
       {
         $set: {
-          matches: sortedForRow,
+          matches: sortedMatches,
           updatedAt: new Date(nowMs),
           hitsToday: lastKnownHitsToday,
-          hitsLimit: Number.isFinite(hitsLimit) ? hitsLimit : 100,
+          hitsLimit,
           utcDay: today,
           stale: false,
         },
@@ -371,17 +503,12 @@ export function createCricketDataSync({
       { upsert: true }
     );
 
-    const featured = pickFeaturedMatch(normalized);
+    const featured = pickFeaturedMatch(sortedMatches);
     if (!featured) {
       return { synced: true, changed: false, reason: 'no_matches', hitsToday: lastKnownHitsToday };
     }
 
     const existing = await Match.findById(matchId).lean();
-    const highestBall = await Ball.findOne({ matchId })
-      .sort({ seq: -1 })
-      .select({ seq: 1 })
-      .lean();
-
     const inningsCount = featured.score.length;
     const innings = inningsCount >= 2 ? 2 : 1;
     const latestScore = inningsCount > 0 ? featured.score[inningsCount - 1] : null;
@@ -391,15 +518,14 @@ export function createCricketDataSync({
     const wickets = latestScore?.wickets ?? 0;
     const overs = latestScore?.overs ?? '0';
     const legalBalls = oversToLegalBalls(overs);
-    const runRate = calcRunRate(runs, legalBalls);
     const target = innings === 2 && firstScore ? firstScore.runs + 1 : null;
-    const status = featured.matchStarted && !featured.matchEnded
-      ? 'live'
-      : featured.matchEnded
-        ? 'ended'
-        : 'upcoming';
+    const status = featured.matchEnded
+      ? 'ended'
+      : !featured.matchStarted
+        ? 'upcoming'
+        : 'live';
 
-    const snapshotKey = `${featured.id}:${innings}:${runs}:${wickets}:${overs}:${featured.status}`;
+    const snapshotKey = `${featured.id}:${innings}:${runs}:${wickets}:${overs}:${featured.status}:${status}`;
     const sameExternalMatch =
       existing?.source === 'cricketdata' && existing?.externalId === featured.id;
 
@@ -416,61 +542,21 @@ export function createCricketDataSync({
       };
     }
 
-    const prevState = existing?.state ?? {};
-    const sameInnings = sameExternalMatch && prevState?.innings === innings;
-    const prevRuns = sameInnings ? Number(prevState?.runs ?? 0) : 0;
-    const prevWickets = sameInnings ? Number(prevState?.wickets ?? 0) : 0;
-    const runsDelta = sameInnings ? Math.max(0, runs - prevRuns) : 0;
-    const wicketFell = sameInnings && wickets > prevWickets;
-
-    const seq = Math.max(Number(existing?.lastSeq ?? 0), Number(highestBall?.seq ?? 0)) + 1;
     const cycle = sameExternalMatch
       ? Number(existing?.cycle ?? 1)
       : Number(existing?.cycle ?? 0) + 1;
-
     const homeName = featured.teams[0] || 'Team A';
     const awayName = featured.teams[1] || 'Team B';
     const homeShort = featured.shortNames[0] || deriveShortName(homeName);
     const awayShort = featured.shortNames[1] || deriveShortName(awayName);
-
-    const overCompletedBalls = legalBalls % 6;
-    const overNum = Math.max(
-      1,
-      Math.floor(legalBalls / 6) + (overCompletedBalls > 0 ? 1 : 0)
-    );
-    const ballSlot = legalBalls === 0 ? 1 : (overCompletedBalls === 0 ? 6 : overCompletedBalls);
-
     const lockedOver =
       status === 'live'
         ? Math.max(1, Math.floor(legalBalls / 6) + 1)
-        : Math.max(1, Math.floor(legalBalls / 6));
+        : status === 'ended'
+          ? Math.max(1, Math.floor(legalBalls / 6))
+          : null;
 
-    const commentary = buildSnapshotSummary(featured, latestScore);
     const createdAt = new Date(nowMs);
-    const ballFields = {
-      matchId,
-      seq,
-      cycle,
-      innings,
-      over: overNum,
-      ball: ballSlot,
-      kind: 'snapshot',
-      batter: '—',
-      bowler: '—',
-      runs: runsDelta,
-      batRuns: 0,
-      extraRuns: 0,
-      extraType: null,
-      legal: false,
-      wicket: wicketFell
-        ? { kind: 'out', playerOut: innings === 2 ? awayShort : homeShort }
-        : null,
-      score: { runs, wickets, overs: String(overs), runRate },
-      commentary,
-      ts: nowMs,
-      createdAt,
-    };
-
     const nextState = {
       cycle,
       innings,
@@ -480,6 +566,9 @@ export function createCricketDataSync({
       extras: 0,
       target,
       status,
+      matchStarted: featured.matchStarted,
+      matchEnded: featured.matchEnded,
+      apiScores: featured.score,
       teams: {
         home: { name: homeName, shortName: homeShort },
         away: { name: awayName, shortName: awayShort },
@@ -487,8 +576,7 @@ export function createCricketDataSync({
       squads: { home: [], away: [] },
     };
 
-    // SAVE FIRST: persist Ball snapshot and Match snapshot before broadcasting.
-    await Ball.create(ballFields);
+    // SAVE FIRST into Match state only — NEVER insert score snapshots as fake 20.6 Ball rows.
     await Match.updateOne(
       { _id: matchId },
       {
@@ -497,10 +585,9 @@ export function createCricketDataSync({
             home: { name: homeName, shortName: homeShort },
             away: { name: awayName, shortName: awayShort },
           },
-          squads: sameExternalMatch ? (existing?.squads ?? { home: [], away: [] }) : { home: [], away: [] },
-          lastSummary: sameExternalMatch ? (existing?.lastSummary ?? null) : null,
+          squads: { home: [], away: [] },
+          lastSummary: null,
           cycle,
-          lastSeq: seq,
           state: nextState,
           lockedOver,
           lockedAt: createdAt,
@@ -516,36 +603,25 @@ export function createCricketDataSync({
       { upsert: true }
     );
 
-    const publicBall = toPublicBallMessage(ballFields);
     try {
-      onBall({ ...publicBall, matchId });
+      onEvent({
+        matchId,
+        payload: {
+          type: 'match_update',
+          externalId: featured.id,
+          status,
+          statusText: featured.status,
+          scores: featured.score,
+        },
+      });
     } catch (err) {
-      safeWarn(`onBall callback failed: ${err?.message || err}`, apiKey);
-    }
-
-    if (existing?.lockedOver !== lockedOver || !sameExternalMatch) {
-      try {
-        onEvent({
-          matchId,
-          payload: {
-            type: 'over_lock',
-            cycle,
-            innings,
-            lockedOver,
-            nextPredictOver: status === 'live' && lockedOver < 20 ? lockedOver + 1 : null,
-            lockedAt: createdAt.toISOString(),
-          },
-        });
-      } catch (err) {
-        safeWarn(`onEvent callback failed: ${err?.message || err}`, apiKey);
-      }
+      safeWarn(`onEvent callback failed: ${err?.message || err}`, apiKey);
     }
 
     return {
       synced: true,
       changed: true,
       externalId: featured.id,
-      ball: publicBall,
       hitsToday: lastKnownHitsToday,
     };
   }
@@ -559,7 +635,6 @@ export function createCricketDataSync({
   function start() {
     if (timer) return;
     stopped = false;
-    // Skip immediate upstream hit if MongoDB cache is already fresh (prevents burning quota on restarts).
     ExternalCache.findById(EXTERNAL_CACHE_ID)
       .select({ updatedAt: 1 })
       .lean()

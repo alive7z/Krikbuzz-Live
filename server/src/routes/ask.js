@@ -13,6 +13,7 @@ const askSchema = z.object({
     .trim()
     .min(1, 'Question cannot be empty')
     .max(300, 'Question cannot exceed 300 characters'),
+  externalId: z.string().trim().max(120).optional().nullable(),
 });
 
 export function createAskRouter({
@@ -46,6 +47,7 @@ export function createAskRouter({
       }
 
       req.validatedQuestion = parsed.data.question;
+      req.validatedExternalId = parsed.data.externalId ?? null;
       return next();
     } catch (err) {
       return next(err);
@@ -67,6 +69,7 @@ export function createAskRouter({
 
         const result = await askMatch({
           matchId,
+          externalId: req.validatedExternalId,
           question: req.validatedQuestion,
           ...(gateway ? { gateway } : {}),
         });

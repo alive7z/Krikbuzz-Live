@@ -21,12 +21,10 @@ export function createSimulateRouter({ requireAuth }) {
           return res.status(404).json({ error: 'Sync not running for this match' });
         }
         const result = await cricketDataSync.syncOnce();
-        if (result.changed && result.ball) {
-          return res.status(201).json(result.ball);
-        }
-        return res.status(200).json({
+        return res.status(result.changed ? 201 : 200).json({
           synced: result.synced,
-          changed: false,
+          changed: Boolean(result.changed),
+          externalId: result.externalId ?? null,
           reason: result.reason ?? null,
         });
       }

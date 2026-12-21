@@ -349,7 +349,22 @@ export function computeMatchStats(balls = [], matchMeta = {}, { innings = null }
  * and current bowler (overs, runs, wickets) from this cycle's balls.
  */
 export function computeScorecard(balls = [], matchMeta = {}) {
-  const safeBalls = Array.isArray(balls) ? balls : [];
+  const safeBalls = (Array.isArray(balls) ? balls : []).filter(
+    (b) =>
+      b &&
+      b.kind !== 'snapshot' &&
+      b.batter &&
+      b.batter !== '—' &&
+      b.bowler &&
+      b.bowler !== '—'
+  );
+  if (safeBalls.length === 0) {
+    return {
+      innings: matchMeta?.state?.innings ?? 1,
+      batters: [],
+      bowler: null,
+    };
+  }
   const st = matchMeta?.state;
   const stats = computeMatchStats(safeBalls, matchMeta);
   const currentInnings = stats.currentInnings;

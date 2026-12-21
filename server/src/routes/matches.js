@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import { computeScorecard, getScoreSummary } from '../domain/stats.js';
+import { fetchScorecardForMatch } from '../live/cricketDataSync.js';
 
 const STRICT_NON_NEG_INT = /^\d+$/;
 
@@ -59,12 +60,15 @@ function toPublicMatch(match) {
   const lockedOver = match.lockedOver ?? null;
   const source = match.source === 'cricketdata' ? 'cricketdata' : 'simulator';
   const status = st?.status ?? 'live';
+  const matchEnded = status === 'ended' ? true : Boolean(st?.matchEnded);
+  const matchStarted = status === 'upcoming' ? false : Boolean(st?.matchStarted ?? true);
   const nextPredictOver =
     source === 'cricketdata' && status !== 'live'
       ? null
       : getNextPredictOver(lockedOver);
   return {
     id: match._id,
+    externalId: match.externalId ?? null,
     teams: {
       home: { ...match.teams.home },
       away: { ...match.teams.away },
@@ -78,10 +82,13 @@ function toPublicMatch(match) {
     innings: st?.innings ?? 1,
     target: st?.target ?? null,
     status,
+    matchStarted,
+    matchEnded,
     source,
     matchType: match.matchType ?? '',
     venue: match.venue ?? '',
     statusText: match.statusText ?? '',
+    apiScores: Array.isArray(st?.apiScores) ? st.apiScores : [],
     lastSyncedAt: match.lastSyncedAt ? new Date(match.lastSyncedAt).toISOString() : null,
     lockedOver,
     nextPredictOver,
@@ -110,6 +117,24 @@ export function createMatchesRouter() {
       const match = await Match.findById(matchId).lean();
       if (!match) {
         return res.status(404).json({ error: 'Match not found' });
+      }
+
+      const requestedExternalId =
+        typeof req.query.externalId === 'string' && req.query.externalId.trim()
+          ? req.query.externalId.trim()
+          : null;
+
+      if (requestedExternalId || match.source === 'cricketdata') {
+        const externalId = requestedExternalId || match.externalId;
+        const apiScorecard = await fetchScorecardForMatch({ externalId });
+        return res.status(200).json({
+          innings: match.state?.innings ?? 1,
+          available: apiScorecard.available,
+          reason: apiScorecard.reason,
+          batters: apiScorecard.batters,
+          bowler: apiScorecard.bowler,
+          lastSeq: match.lastSeq ?? 0,
+        });
       }
 
       const lastSeq = match.lastSeq ?? 0;

@@ -49,10 +49,6 @@ async function start() {
       cricketDataSync = createCricketDataSync({
         matchId: 'demo',
         env: process.env,
-        onBall: (ball) => {
-          hub?.fanOut(ball);
-          commentaryBatcher.enqueue(ball);
-        },
         onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
       });
       await cricketDataSync.init();
