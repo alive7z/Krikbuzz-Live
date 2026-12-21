@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
+import { createLiveScoresRouter } from './routes/liveScores.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
 import { createSimulateRouter } from './routes/simulate.js';
@@ -17,6 +18,7 @@ export function createApp({
   chatRateLimitStore,
   askRateLimitStore,
   aiGateway = null,
+  liveScoresOptions,
 } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
@@ -47,6 +49,7 @@ export function createApp({
     res.json({ status: 'ok' });
   });
 
+  app.use('/api/live-scores', createLiveScoresRouter(liveScoresOptions));
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
   app.use('/api/matches', createMatchesRouter());
   app.use('/api/matches', createAskRouter({ requireAuth, askRateLimitStore, aiGateway }));
