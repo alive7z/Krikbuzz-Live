@@ -9,6 +9,7 @@ import { createChatRouter } from './routes/chat.js';
 import { createLiveScoresRouter } from './routes/liveScores.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
+import { createPushRouter } from './routes/push.js';
 import { createReactionsRouter } from './routes/reactions.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
@@ -29,6 +30,8 @@ export function createApp({
   askRateLimitStore,
   reactionRateLimitStore,
   reactionBatcher = null,
+  pushService = null,
+  pushRateLimitStore,
   aiGateway = null,
   liveScoresOptions,
   useDbLiveScores = false,
@@ -44,6 +47,7 @@ export function createApp({
   app.locals.askRateLimitStore = askRateLimitStore ?? null;
   app.locals.reactionRateLimitStore = reactionRateLimitStore ?? null;
   app.locals.reactionBatcher = reactionBatcher;
+  app.locals.pushService = pushService;
   app.locals.aiGateway = aiGateway;
 
   app.disable('x-powered-by');
@@ -73,6 +77,10 @@ export function createApp({
     createLiveScoresRouter({ ...(liveScoresOptions ?? {}), useDbCache: useDbLiveScores })
   );
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
+  app.use(
+    '/api/push',
+    createPushRouter({ requireAuth, pushService, pushRateLimitStore })
+  );
   app.use('/api/matches', createMatchesRouter());
   app.use('/api/matches', createAskRouter({ requireAuth, askRateLimitStore, aiGateway }));
   app.use('/api/matches', createChatRouter({ requireAuth, chatRateLimitStore, aiGateway }));

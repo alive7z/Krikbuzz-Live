@@ -9,6 +9,7 @@ import { createCricketDataSync } from './live/cricketDataSync.js';
 import { Ball } from './models/Ball.js';
 import { createWsHub } from './realtime/hub.js';
 import { createReactionBatcher } from './realtime/reactions.js';
+import { createPushService } from './push/pushService.js';
 import { createSimulator } from './sim/simulator.js';
 
 let config;
@@ -63,6 +64,7 @@ async function start() {
       flushMs: 500,
       onFlush: publishEvent,
     });
+    const pushService = createPushService({ env: process.env });
 
     const hasCricketKey = Boolean(String(process.env.CRICKETDATA_API_KEY ?? '').trim());
     const cricketDataEnabled =
@@ -110,15 +112,22 @@ async function start() {
             }
           }
           commentaryBatcher.enqueue(ball);
+          // Fire-and-forget async: push delivery NEVER delays live ball delivery.
+          void pushService.handleBall(ball);
+        },
+        onCycle: () => {
+          pushService.resetCycle('demo');
         },
         onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
-        onInningsEnd: ({ matchId, cycle, innings }) =>
-          generateInningsSummary({
+        onInningsEnd: ({ matchId, cycle, innings }) => {
+          void pushService.handleInningsEnd({ matchId, cycle, innings });
+          return generateInningsSummary({
             matchId,
             cycle,
             innings,
             onSummary: ({ matchId: id, payload }) => hub?.broadcast(id, payload),
-          }),
+          });
+        },
       });
       await simulator.init();
     }
@@ -137,6 +146,7 @@ async function start() {
       simulator,
       cricketDataSync,
       reactionBatcher,
+      pushService,
       useDbLiveScores: cricketDataEnabled,
     });
     const server = http.createServer(app);
