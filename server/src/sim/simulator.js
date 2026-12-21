@@ -12,6 +12,8 @@ import {
   generateNextBallEvent,
 } from '../domain/applyBall.js';
 
+const MAX_BALL_GAP_WARN_MS = 3000;
+
 export function createSimulator({
   matchId = 'demo',
   intervalMs = 2500,
@@ -22,6 +24,7 @@ export function createSimulator({
 } = {}) {
   let state = null;
   let lastSeq = 0;
+  let lastBallTs = null;
   let lockedOver = null;
   let lockedAt = null;
   let overLocks = {};
@@ -45,6 +48,20 @@ export function createSimulator({
     const run = queue.then(task, task);
     queue = run.catch(() => {});
     return run;
+  }
+
+  // Separate ordered queue for end-of-over scoring & leaderboard aggregation
+  // so slow DB aggregations never delay live ball delivery.
+  let scoringQueue = Promise.resolve();
+
+  function enqueueScoring(task) {
+    const run = scoringQueue.then(task, task);
+    scoringQueue = run.catch(() => {});
+    return run;
+  }
+
+  function flushScoring() {
+    return scoringQueue.catch(() => {});
   }
 
   async function initInternal() {
@@ -211,49 +228,68 @@ export function createSimulator({
       ...toPublicBallMessage(createdBall),
     };
 
+    if (lastBallTs !== null) {
+      const gapMs = ts - lastBallTs;
+      if (gapMs > MAX_BALL_GAP_WARN_MS) {
+        console.warn(
+          `[simulator] ball gap ${gapMs}ms exceeded ${MAX_BALL_GAP_WARN_MS}ms (seq=${seq})`
+        );
+      }
+    }
+    lastBallTs = ts;
+
     try {
       onBall(plainBall);
     } catch (err) {
       console.error('onBall callback failed:', err);
     }
 
-    // Score predictions and broadcast leaderboard ONLY AFTER onBall fires
+    // Queue end-of-over scoring & leaderboard separately so they NEVER hold up a ball.
     if (meta.overCompleted || meta.inningsEnded) {
-      try {
-        const result = await scoreOverPredictions({
-          matchId,
-          cycle: ballDoc.cycle,
-          innings: ballDoc.innings,
-          over: ballDoc.over,
-          lockedAtMs: currentLockMs,
-        });
-
-        if (meta.inningsEnded) {
-          await voidUnstartedOvers({
+      const scoreJob = {
+        cycle: ballDoc.cycle,
+        innings: ballDoc.innings,
+        over: ballDoc.over,
+        inningsEnded: meta.inningsEnded,
+        lockedAtMs: currentLockMs,
+      };
+      enqueueScoring(async () => {
+        try {
+          const result = await scoreOverPredictions({
             matchId,
-            cycle: ballDoc.cycle,
-            innings: ballDoc.innings,
-            afterOver: ballDoc.over,
+            cycle: scoreJob.cycle,
+            innings: scoreJob.innings,
+            over: scoreJob.over,
+            lockedAtMs: scoreJob.lockedAtMs,
           });
+
+          if (scoreJob.inningsEnded) {
+            await voidUnstartedOvers({
+              matchId,
+              cycle: scoreJob.cycle,
+              innings: scoreJob.innings,
+              afterOver: scoreJob.over,
+            });
+          }
+
+          emitEvent({
+            type: 'over_complete',
+            cycle: scoreJob.cycle,
+            innings: scoreJob.innings,
+            over: scoreJob.over,
+            actualRuns: result.actualRuns,
+            actualBucket: result.actualBucket,
+          });
+
+          const leaderboard = await getLeaderboard(matchId, 50);
+          emitEvent({
+            type: 'leaderboard',
+            leaderboard,
+          });
+        } catch (err) {
+          console.error('Prediction scoring error:', err?.message || err);
         }
-
-        emitEvent({
-          type: 'over_complete',
-          cycle: ballDoc.cycle,
-          innings: ballDoc.innings,
-          over: ballDoc.over,
-          actualRuns: result.actualRuns,
-          actualBucket: result.actualBucket,
-        });
-
-        const leaderboard = await getLeaderboard(matchId, 50);
-        emitEvent({
-          type: 'leaderboard',
-          leaderboard,
-        });
-      } catch (err) {
-        console.error('Prediction scoring error:', err?.message || err);
-      }
+      });
     }
 
     return toPublicBallMessage(createdBall);
@@ -263,27 +299,31 @@ export function createSimulator({
     return enqueue(() => bowlOnceInternal(overrideEvent));
   }
 
-  function scheduleNext() {
+  function scheduleNext(delayMs = intervalMs) {
     if (stopped || !running) return;
     timer = setTimeout(async () => {
       timer = null;
       if (stopped || !running) return;
 
+      const startedAt = Date.now();
       try {
         await bowlOnce();
       } catch (err) {
         console.error('Simulator bowl error:', err?.message || err);
       }
 
-      scheduleNext();
-    }, intervalMs);
+      // Time the next ball from when the current one STARTED (never overlapping).
+      const elapsed = Date.now() - startedAt;
+      const delay = Math.max(0, intervalMs - elapsed);
+      scheduleNext(delay);
+    }, delayMs);
   }
 
   function start() {
     if (running) return;
     stopped = false;
     running = true;
-    scheduleNext();
+    scheduleNext(intervalMs);
   }
 
   async function stop() {
@@ -294,6 +334,7 @@ export function createSimulator({
       timer = null;
     }
     await queue.catch(() => {});
+    await scoringQueue.catch(() => {});
   }
 
   function getSnapshot() {
@@ -312,6 +353,7 @@ export function createSimulator({
     matchId,
     init,
     bowlOnce,
+    flushScoring,
     start,
     stop,
     getSnapshot,
