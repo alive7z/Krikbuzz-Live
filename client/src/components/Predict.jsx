@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const BUCKETS = ['0-5', '6-10', '11-15', '16+'];
 const DEMO_MATCH_ID = 'demo';
@@ -71,6 +71,12 @@ export default function Predict({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState('');
+
+  useEffect(() => {
+    setSelectedBucket(null);
+    setError('');
+    setConfirmation('');
+  }, [user?.id]);
 
   if (!user) {
     return (
