@@ -3,6 +3,7 @@ import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
 import Charts from '../components/Charts.jsx';
 import Chat from '../components/Chat.jsx';
+import FullScorecard from '../components/FullScorecard.jsx';
 import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
@@ -145,6 +146,11 @@ export default function Match({
   const analyticsCycleRef = useRef(null);
   const [liveSubTab, setLiveSubTab] = useState('feed');
   const [scorecard, setScorecard] = useState(null);
+  const [fullScorecard, setFullScorecard] = useState(null);
+  const [loadingFullScorecard, setLoadingFullScorecard] = useState(false);
+  const [fullScorecardError, setFullScorecardError] = useState('');
+  const [scorecardInnings, setScorecardInnings] = useState(null);
+  const lastFullFetchAtRef = useRef(0);
   const [analytics, setAnalytics] = useState(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [analyticsError, setAnalyticsError] = useState('');
@@ -261,6 +267,9 @@ export default function Match({
       viewingRealRef.current = true;
       setSelectedExternalMatch(selected);
       setScorecard(null);
+      setFullScorecard(null);
+      setFullScorecardError('');
+      setScorecardInnings(null);
       setAnalytics(null);
       setAnalyticsError('');
       setAnnouncement('');
@@ -272,6 +281,9 @@ export default function Match({
     viewingRealRef.current = false;
     setSelectedExternalMatch(null);
     setScorecard(null);
+    setFullScorecard(null);
+    setFullScorecardError('');
+    setScorecardInnings(null);
     setAnalytics(null);
     setAnalyticsError('');
     setAnnouncement('');
@@ -435,11 +447,55 @@ export default function Match({
     fetchMyPredictions();
   }, [fetchMyPredictions]);
 
+  const effectiveScorecardInnings =
+    scorecardInnings ?? (displayedMatch?.innings === 2 ? 2 : 1);
+
+  const fetchFullScorecard = useCallback(
+    async ({ force = false, inningsOverride = null } = {}) => {
+      if (!activeMatchId) return;
+      const now = Date.now();
+      if (!force && now - lastFullFetchAtRef.current < 1500) {
+        return;
+      }
+      lastFullFetchAtRef.current = now;
+      const reqExternalId = selectedExternalMatch?.id ?? null;
+      const targetInn = inningsOverride ?? effectiveScorecardInnings;
+      setLoadingFullScorecard(true);
+      setFullScorecardError('');
+      try {
+        const params = new URLSearchParams({ full: 'true', innings: String(targetInn) });
+        if (reqExternalId) params.set('externalId', reqExternalId);
+        const res = await fetch(
+          `/api/matches/${encodeURIComponent(activeMatchId)}/scorecard?${params.toString()}`
+        );
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error || 'Could not load full scorecard.');
+        }
+        const data = await res.json();
+        if (Boolean(reqExternalId) !== viewingRealRef.current) return;
+        setFullScorecard(data);
+      } catch (err) {
+        if (Boolean(reqExternalId) !== viewingRealRef.current) return;
+        setFullScorecardError(err.message || 'Unable to load full scorecard.');
+      } finally {
+        setLoadingFullScorecard(false);
+      }
+    },
+    [activeMatchId, selectedExternalMatch?.id, effectiveScorecardInnings]
+  );
+
   // Fetch analytics lazily ONLY when Charts sub-tab is open (or view/cycle changes).
   useEffect(() => {
     if (liveSubTab !== 'charts' || !activeMatchId) return;
     fetchAnalytics();
   }, [liveSubTab, activeMatchId, selectedExternalMatch?.id, match?.cycle, fetchAnalytics]);
+
+  // Fetch full scorecard lazily ONLY when Scorecard sub-tab is open (or view/innings/cycle changes).
+  useEffect(() => {
+    if (liveSubTab !== 'scorecard' || !activeMatchId) return;
+    fetchFullScorecard({ force: true });
+  }, [liveSubTab, activeMatchId, selectedExternalMatch?.id, effectiveScorecardInnings, match?.cycle, fetchFullScorecard]);
 
   // Reveal compact sticky bar only after the big score card scrolls under the header.
   useEffect(() => {
@@ -479,6 +535,9 @@ export default function Match({
           );
           if (!viewingRealRef.current) {
             fetchScorecard();
+            if (liveSubTab === 'scorecard') {
+              fetchFullScorecard({ force: Boolean(msg.wicket) });
+            }
             // Fold live ball into cached analytics locally — zero per-ball refetch storm.
             setAnalytics((prev) =>
               prev ? applyBallToAnalytics(prev, msg, matchMetaRef.current) : prev
@@ -524,6 +583,9 @@ export default function Match({
           fetchScorecard();
           if (liveSubTab === 'charts') {
             fetchAnalytics();
+          }
+          if (liveSubTab === 'scorecard') {
+            fetchFullScorecard({ force: true });
           }
         }
         return;
@@ -584,7 +646,7 @@ export default function Match({
         fetchOtherMatches();
       }
     },
-    [token, liveSubTab, fetchMatch, fetchOtherMatches, fetchScorecard, fetchAnalytics, fetchMyPredictions]
+    [token, liveSubTab, fetchMatch, fetchOtherMatches, fetchScorecard, fetchFullScorecard, fetchAnalytics, fetchMyPredictions]
   );
 
   const handleReconnect = useCallback(() => {
@@ -596,10 +658,13 @@ export default function Match({
     if (liveSubTab === 'charts') {
       fetchAnalytics();
     }
+    if (liveSubTab === 'scorecard') {
+      fetchFullScorecard({ force: true });
+    }
     if (token) {
       fetchMyPredictions();
     }
-  }, [liveSubTab, fetchMatch, fetchScorecard, fetchAnalytics, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
+  }, [liveSubTab, fetchMatch, fetchScorecard, fetchFullScorecard, fetchAnalytics, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
     matchId: activeMatchId,
@@ -880,7 +945,20 @@ export default function Match({
           </>
         )}
 
-        {liveSubTab === 'scorecard' && renderScorecardSubTab()}
+        {liveSubTab === 'scorecard' && (
+          <FullScorecard
+            data={fullScorecard}
+            loading={loadingFullScorecard}
+            error={fullScorecardError}
+            onRetry={() => fetchFullScorecard({ force: true })}
+            selectedInnings={effectiveScorecardInnings}
+            onSelectInnings={(inn) => {
+              setScorecardInnings(inn);
+              setFullScorecard(null);
+            }}
+            match={displayedMatch}
+          />
+        )}
 
         {liveSubTab === 'charts' && (
           <Charts
