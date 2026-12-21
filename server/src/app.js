@@ -1,4 +1,5 @@
 import express from 'express';
+import helmet from 'helmet';
 import { createAuthRouter } from './routes/auth.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
@@ -8,8 +9,21 @@ export function createApp({ jwtSecret, loginRateLimiter } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
 
+  app.disable('x-powered-by');
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'connect-src': ["'self'", 'ws:', 'wss:'],
+          'upgrade-insecure-requests': null,
+        },
+      },
+    })
+  );
+
   app.set('trust proxy', 1);
-  app.use(express.json());
+  app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
