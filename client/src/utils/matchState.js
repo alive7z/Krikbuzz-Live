@@ -92,3 +92,38 @@ export function computeReconnectDelay(attempt, rng = Math.random) {
   const base = Math.min(15_000, 500 * Math.pow(2, Math.max(0, attempt)));
   return Math.round(base * (0.7 + 0.6 * rng()));
 }
+
+/**
+ * Group deliveries by innings + over, newest over first and newest ball first inside each over.
+ */
+export function groupBallsByOver(balls, fallbackInnings = 1) {
+  if (!Array.isArray(balls) || balls.length === 0) {
+    return [];
+  }
+
+  const ordered = [...balls].sort((a, b) => b.seq - a.seq);
+  const groups = new Map();
+
+  for (const ball of ordered) {
+    const innings = ball.innings ?? fallbackInnings;
+    const over = ball.over;
+    const key = `${innings}:${over}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        innings,
+        over,
+        runs: 0,
+        wickets: 0,
+        balls: [],
+      };
+      groups.set(key, group);
+    }
+    group.runs += Number(ball.runs) || 0;
+    if (ball.wicket) group.wickets += 1;
+    group.balls.push(ball);
+  }
+
+  return Array.from(groups.values());
+}
