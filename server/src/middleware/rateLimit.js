@@ -45,3 +45,101 @@ export function createLoginRateLimiter({
 
   return { isBlocked, recordFailure, reset };
 }
+
+// Pluggable in-memory sliding-window store.
+// Exposes async check(key, { limit, windowMs, now }) so a Redis sorted-set store
+// can replace it later without changing any route or middleware code.
+export function createSlidingWindowStore({
+  maxKeys = 10_000,
+  sweepIntervalMs = 60_000,
+  now: defaultNow = () => Date.now(),
+} = {}) {
+  // Maps key -> { timestamps: number[], windowMs: number }
+  const buckets = new Map();
+
+  function sweep(currentTime = defaultNow()) {
+    for (const [key, entry] of buckets) {
+      const cutoff = currentTime - entry.windowMs;
+      const kept = entry.timestamps.filter((ts) => ts > cutoff);
+      if (kept.length > 0) {
+        entry.timestamps = kept;
+      } else {
+        buckets.delete(key);
+      }
+    }
+  }
+
+  const timer = setInterval(() => sweep(), sweepIntervalMs);
+  timer.unref?.();
+
+  async function check(key, { limit, windowMs, now = defaultNow() }) {
+    const cutoff = now - windowMs;
+    const existing = buckets.get(key);
+    const recent = existing ? existing.timestamps.filter((ts) => ts > cutoff) : [];
+
+    if (recent.length >= limit) {
+      // Do NOT record blocked requests, otherwise callers can lock themselves out forever.
+      buckets.set(key, { timestamps: recent, windowMs });
+      const oldest = recent[0];
+      const retryAfterMs = Math.max(1, oldest + windowMs - now);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterMs,
+      };
+    }
+
+    if (!buckets.has(key) && buckets.size >= maxKeys) {
+      sweep(now);
+      if (buckets.size >= maxKeys) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) {
+          buckets.delete(oldestKey);
+        }
+      }
+    }
+
+    recent.push(now);
+    buckets.set(key, { timestamps: recent, windowMs });
+
+    return {
+      allowed: true,
+      remaining: limit - recent.length,
+      retryAfterMs: 0,
+    };
+  }
+
+  function reset() {
+    buckets.clear();
+  }
+
+  function destroy() {
+    clearInterval(timer);
+    buckets.clear();
+  }
+
+  return { check, sweep, reset, destroy };
+}
+
+export function createRateLimiter({
+  store = createSlidingWindowStore(),
+  limit,
+  windowMs,
+  keyFn = (req) => req.user?.id || req.ip || 'anonymous',
+  message = 'Too many requests. Please slow down.',
+}) {
+  return async function rateLimitMiddleware(req, res, next) {
+    try {
+      const key = String(keyFn(req));
+      const result = await store.check(key, { limit, windowMs });
+      if (!result.allowed) {
+        const retryAfterSec = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+        res.set('Retry-After', String(retryAfterSec));
+        return res.status(429).json({ error: message });
+      }
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
