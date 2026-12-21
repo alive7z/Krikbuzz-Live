@@ -1,3 +1,8 @@
+import { useMemo, useState } from 'react';
+import { groupBallsByOver } from '../utils/matchState.js';
+
+const DEFAULT_VISIBLE_OVERS = 3;
+
 function getBadgeMeta(ball) {
   if (ball.wicket) {
     return {
@@ -15,7 +20,6 @@ function getBadgeMeta(ball) {
       style: {
         backgroundColor: 'var(--kb-bg-elevated)',
         color: 'var(--kb-text-secondary)',
-        border: '1px solid var(--kb-border-strong)',
       },
     };
   }
@@ -26,7 +30,6 @@ function getBadgeMeta(ball) {
       style: {
         backgroundColor: 'var(--kb-bg-elevated)',
         color: 'var(--kb-text-secondary)',
-        border: '1px solid var(--kb-border-strong)',
       },
     };
   }
@@ -37,7 +40,6 @@ function getBadgeMeta(ball) {
       style: {
         backgroundColor: 'var(--kb-bg-elevated)',
         color: 'var(--kb-text-secondary)',
-        border: '1px solid var(--kb-border-strong)',
       },
     };
   }
@@ -48,7 +50,6 @@ function getBadgeMeta(ball) {
       style: {
         backgroundColor: 'var(--kb-bg-elevated)',
         color: 'var(--kb-text-secondary)',
-        border: '1px solid var(--kb-border-strong)',
       },
     };
   }
@@ -78,12 +79,19 @@ function getBadgeMeta(ball) {
     style: {
       backgroundColor: 'var(--kb-card-hover)',
       color: ball.runs === 0 ? 'var(--kb-text-secondary)' : 'var(--kb-text)',
-      border: '1px solid var(--kb-border)',
     },
   };
 }
 
 export default function BallFeed({ balls = [], loading = false }) {
+  const [showAllOvers, setShowAllOvers] = useState(false);
+
+  const overGroups = useMemo(() => groupBallsByOver(balls), [balls]);
+  const visibleGroups = showAllOvers
+    ? overGroups
+    : overGroups.slice(0, DEFAULT_VISIBLE_OVERS);
+  const hiddenOverCount = Math.max(0, overGroups.length - DEFAULT_VISIBLE_OVERS);
+
   if (loading && balls.length === 0) {
     return (
       <div className="space-y-[var(--kb-space-3)]" aria-busy="true" aria-label="Loading ball feed">
@@ -139,7 +147,7 @@ export default function BallFeed({ balls = [], loading = false }) {
   }
 
   return (
-    <div className="space-y-[var(--kb-space-3)]">
+    <div className="space-y-[var(--kb-space-4)]">
       <div className="flex items-center justify-between px-1">
         <h2
           className="text-sm font-bold uppercase tracking-wider"
@@ -151,69 +159,114 @@ export default function BallFeed({ balls = [], loading = false }) {
           className="text-xs font-medium"
           style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
         >
-          {balls.length} recent
+          {overGroups.length} over{overGroups.length === 1 ? '' : 's'}
         </span>
       </div>
 
-      <ul className="space-y-[var(--kb-space-3)] list-none m-0 p-0">
-        {balls.map((ball) => {
-          const badge = getBadgeMeta(ball);
-          const isWideText = badge.label.length > 2;
-          return (
-            <li
-              key={ball.seq}
-              className="kb-surface-card kb-panel-enter p-[var(--kb-space-3)] sm:p-[var(--kb-space-4)] flex items-start gap-[var(--kb-space-3)]"
+      {visibleGroups.map((group) => (
+        <section
+          key={group.key}
+          className="kb-surface-card overflow-hidden"
+          aria-label={`Over ${group.over} summary`}
+        >
+          <header
+            className="flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-4)] py-[var(--kb-space-3)] border-b"
+            style={{
+              backgroundColor: 'rgba(7, 10, 18, 0.35)',
+              borderColor: 'var(--kb-border)',
+            }}
+          >
+            <h3
+              className="text-sm font-bold tracking-tight"
+              style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
             >
-              <span
-                className="text-xs font-semibold pt-2 shrink-0 w-9 text-right"
-                style={{
-                  color: 'var(--kb-text-secondary)',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {ball.over}.{ball.ball}
-              </span>
+              Over {group.over} · {group.runs} run{group.runs === 1 ? '' : 's'} · {group.wickets} wicket{group.wickets === 1 ? '' : 's'}
+            </h3>
+            <span
+              className="text-[11px] font-semibold uppercase tracking-wider shrink-0"
+              style={{ color: 'var(--kb-text-muted)' }}
+            >
+              Inn {group.innings}
+            </span>
+          </header>
 
-              <span
-                className={`inline-flex items-center justify-center shrink-0 rounded-lg font-extrabold ${
-                  isWideText ? 'px-2 text-[11px]' : 'text-sm'
-                }`}
-                style={{
-                  minWidth: '2.25rem',
-                  height: '2.25rem',
-                  fontVariantNumeric: 'tabular-nums',
-                  ...badge.style,
-                }}
-              >
-                {badge.label}
-              </span>
+          <ul className="divide-y list-none m-0 p-0" style={{ borderColor: 'var(--kb-border)' }}>
+            {group.balls.map((ball) => {
+              const badge = getBadgeMeta(ball);
+              const isWideText = badge.label.length > 2;
+              return (
+                <li
+                  key={ball.seq}
+                  className="kb-panel-enter px-[var(--kb-space-3)] sm:px-[var(--kb-space-4)] py-[var(--kb-space-3)] flex items-start gap-[var(--kb-space-3)]"
+                  style={{ borderColor: 'var(--kb-border)' }}
+                >
+                  <span
+                    className="text-xs font-semibold pt-2 shrink-0 w-9 text-right"
+                    style={{
+                      color: 'var(--kb-text-secondary)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {ball.over}.{ball.ball}
+                  </span>
 
-              <div className="min-w-0 flex-1">
-                <p
-                  className="text-xs font-semibold truncate"
-                  style={{ color: 'var(--kb-text-secondary)' }}
-                >
-                  <span style={{ color: 'var(--kb-text)' }}>{ball.bowler}</span>
-                  {' to '}
-                  <span style={{ color: 'var(--kb-text)' }}>{ball.batter}</span>
-                  {ball.wicket && (
-                    <span className="kb-wicket-text ml-2 uppercase tracking-wider text-[11px]">
-                      OUT
-                    </span>
-                  )}
-                </p>
-                <p
-                  key={ball.commentary}
-                  className="mt-1 text-sm leading-snug kb-commentary-fade"
-                  style={{ color: 'var(--kb-text)' }}
-                >
-                  {ball.commentary}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                  <span
+                    className={`inline-flex items-center justify-center shrink-0 rounded-lg font-extrabold ${
+                      isWideText ? 'px-2 text-[11px]' : 'text-sm'
+                    }`}
+                    style={{
+                      minWidth: '2.25rem',
+                      height: '2.25rem',
+                      fontVariantNumeric: 'tabular-nums',
+                      ...badge.style,
+                    }}
+                  >
+                    {badge.label}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className="text-xs font-semibold truncate"
+                      style={{ color: 'var(--kb-text-secondary)' }}
+                    >
+                      <span style={{ color: 'var(--kb-text)' }}>{ball.bowler}</span>
+                      {' to '}
+                      <span style={{ color: 'var(--kb-text)' }}>{ball.batter}</span>
+                      {ball.wicket && (
+                        <span className="kb-wicket-text ml-2 uppercase tracking-wider text-[11px]">
+                          OUT
+                        </span>
+                      )}
+                    </p>
+                    <p
+                      key={ball.commentary}
+                      className="mt-1 text-sm leading-snug kb-commentary-fade"
+                      style={{ color: 'var(--kb-text)' }}
+                    >
+                      {ball.commentary}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      {hiddenOverCount > 0 && (
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => setShowAllOvers((prev) => !prev)}
+            className="kb-btn-secondary"
+            style={{ minHeight: '2.75rem' }}
+          >
+            {showAllOvers
+              ? 'Show latest 3 overs'
+              : `Show older overs (${hiddenOverCount} more)`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
