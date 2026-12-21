@@ -1,7 +1,9 @@
 import http from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
+import { createCommentaryBatcher } from './ai/commentary.js';
 import { loadConfig } from './config.js';
+import { Ball } from './models/Ball.js';
 import { createWsHub } from './realtime/hub.js';
 import { createSimulator } from './sim/simulator.js';
 
@@ -27,11 +29,21 @@ async function start() {
     let simulator = null;
     const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
 
+    const commentaryBatcher = createCommentaryBatcher({
+      getClientCount: (matchId) => hub?.getClientCount(matchId) ?? 0,
+      updateBallCommentary: ({ matchId, seq, commentary }) =>
+        Ball.updateOne({ matchId, seq }, { $set: { commentary } }),
+      onCommentary: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+    });
+
     if (simEnabled) {
       simulator = createSimulator({
         matchId: 'demo',
         intervalMs: getBallIntervalMs(),
-        onBall: (ball) => hub?.fanOut(ball),
+        onBall: (ball) => {
+          hub?.fanOut(ball);
+          commentaryBatcher.enqueue(ball);
+        },
         onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
       });
       await simulator.init();
@@ -55,6 +67,8 @@ async function start() {
       if (simulator) {
         await simulator.stop();
       }
+      commentaryBatcher.clear();
+      await commentaryBatcher.flushWait();
       await hub.close();
       server.close(() => {
         mongoose.disconnect().finally(() => process.exit(0));
