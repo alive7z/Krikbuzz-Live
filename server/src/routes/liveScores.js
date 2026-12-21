@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { ExternalCache } from '../models/ExternalCache.js';
-import { EXTERNAL_CACHE_ID } from '../live/cricketDataSync.js';
+import {
+  EXTERNAL_CACHE_ID,
+  sortExternalMatches,
+} from '../live/cricketDataSync.js';
 
 const CRICAPI_BASE = 'https://api.cricapi.com/v1/currentMatches';
 const DEFAULT_CACHE_SECONDS = 900;
@@ -73,14 +76,8 @@ function normalizeMatch(raw) {
   };
 }
 
-function getMatchSortRank(m) {
-  if (m.matchStarted && !m.matchEnded) return 0; // Live first
-  if (!m.matchStarted && !m.matchEnded) return 1; // Upcoming second
-  return 2; // Ended last
-}
-
 function sortMatchesLiveFirst(matches) {
-  return [...matches].sort((a, b) => getMatchSortRank(a) - getMatchSortRank(b));
+  return sortExternalMatches(matches);
 }
 
 function fetchWithTimeout(fetchImpl, url, timeoutMs) {

@@ -4,8 +4,10 @@ import { createApp } from '../src/app.js';
 import {
   createCricketDataSync,
   EXTERNAL_CACHE_ID,
+  getMatchImportance,
   normalizeCricketDataMatch,
   pickFeaturedMatch,
+  sortExternalMatches,
 } from '../src/live/cricketDataSync.js';
 import { Ball } from '../src/models/Ball.js';
 import { ExternalCache } from '../src/models/ExternalCache.js';
@@ -70,43 +72,90 @@ describe('Real CricketData sync (mocked, zero live quota spent)', () => {
     });
   });
 
-  it('pickFeaturedMatch prefers live first, then most recent ended, then upcoming', () => {
-    const endedOld = normalizeCricketDataMatch({
-      id: 'ended-old',
-      teams: ['A', 'B'],
-      dateTimeGMT: '2026-12-20T06:00:00',
+  it('prioritizes live first, upcoming after live, ended last, and higher-importance matches within each group', () => {
+    const endedMinor = normalizeCricketDataMatch({
+      id: 'ended-minor',
+      name: 'Team A vs Team B, Friendly',
+      teams: ['Team A', 'Team B'],
+      dateTimeGMT: '2026-12-21T08:00:00',
       score: [{ r: 100, w: 5, o: 20 }],
       matchStarted: true,
       matchEnded: true,
     });
-    const endedNew = normalizeCricketDataMatch({
-      id: 'ended-new',
-      teams: ['C', 'D'],
-      dateTimeGMT: '2026-12-21T06:00:00',
-      score: [{ r: 150, w: 6, o: 20 }],
+    const endedMajor = normalizeCricketDataMatch({
+      id: 'ended-major',
+      name: 'India vs Australia, Final, World Cup',
+      matchType: 'odi',
+      teams: ['India', 'Australia'],
+      dateTimeGMT: '2026-12-20T06:00:00',
+      score: [{ r: 280, w: 6, o: 50 }],
       matchStarted: true,
       matchEnded: true,
     });
-    const upcoming = normalizeCricketDataMatch({
-      id: 'up-1',
-      teams: ['E', 'F'],
-      dateTimeGMT: '2026-12-22T06:00:00',
+    const upcomingMinor = normalizeCricketDataMatch({
+      id: 'up-minor',
+      name: 'Club X vs Club Y',
+      teams: ['Club X', 'Club Y'],
+      dateTimeGMT: '2026-12-21T14:00:00',
       score: [],
       matchStarted: false,
       matchEnded: false,
     });
-    const live = normalizeCricketDataMatch({
-      id: 'live-1',
-      teams: ['G', 'H'],
-      dateTimeGMT: '2026-12-21T10:00:00',
+    const upcomingMajor = normalizeCricketDataMatch({
+      id: 'up-major',
+      name: 'India vs England, 1st T20I',
+      matchType: 't20i',
+      teams: ['India', 'England'],
+      dateTimeGMT: '2026-12-22T14:00:00',
+      score: [],
+      matchStarted: false,
+      matchEnded: false,
+    });
+    const liveMinor = normalizeCricketDataMatch({
+      id: 'live-minor',
+      name: 'District A vs District B',
+      matchType: 't20',
+      teams: ['District A', 'District B'],
+      dateTimeGMT: '2026-12-21T12:00:00',
       score: [{ r: 44, w: 1, o: 5.2 }],
       matchStarted: true,
       matchEnded: false,
     });
+    const liveMajor = normalizeCricketDataMatch({
+      id: 'live-major',
+      name: 'India vs Pakistan, Asia Cup Final',
+      matchType: 't20i',
+      teams: ['India', 'Pakistan'],
+      dateTimeGMT: '2026-12-21T10:00:00',
+      score: [{ r: 88, w: 2, o: 9.4 }],
+      matchStarted: true,
+      matchEnded: false,
+    });
 
-    expect(pickFeaturedMatch([endedOld, upcoming, endedNew, live])?.id).toBe('live-1');
-    expect(pickFeaturedMatch([endedOld, upcoming, endedNew])?.id).toBe('ended-new');
-    expect(pickFeaturedMatch([upcoming])?.id).toBe('up-1');
+    expect(getMatchImportance(liveMajor)).toBeGreaterThan(getMatchImportance(liveMinor));
+    expect(pickFeaturedMatch([endedMajor, upcomingMajor, liveMinor, liveMajor])?.id).toBe('live-major');
+    // No live matches -> upcoming (highest importance) comes before ended
+    expect(pickFeaturedMatch([endedMajor, upcomingMinor, upcomingMajor])?.id).toBe('up-major');
+    // Only ended matches -> highest importance comes first
+    expect(pickFeaturedMatch([endedMinor, endedMajor])?.id).toBe('ended-major');
+
+    expect(
+      sortExternalMatches([
+        endedMinor,
+        upcomingMinor,
+        liveMinor,
+        endedMajor,
+        upcomingMajor,
+        liveMajor,
+      ]).map((m) => m.id)
+    ).toEqual([
+      'live-major',
+      'live-minor',
+      'up-major',
+      'up-minor',
+      'ended-major',
+      'ended-minor',
+    ]);
   });
 
   it('saves first, deduplicates unchanged polls, keeps seq rising across matches, and serves /api/live-scores from DB', async () => {

@@ -114,16 +114,58 @@ export function normalizeCricketDataMatch(raw) {
   };
 }
 
-function getMatchSortRank(m) {
+const MAJOR_TEAMS = new Set([
+  'india',
+  'australia',
+  'england',
+  'pakistan',
+  'south africa',
+  'new zealand',
+  'sri lanka',
+  'west indies',
+  'bangladesh',
+  'afghanistan',
+  'ireland',
+  'zimbabwe',
+]);
+
+const MAJOR_EVENT_RE =
+  /\b(?:world\s*cup|t20\s*wc|champions\s*trophy|asia\s*cup|ashes|world\s*test\s*championship|wtc)\b/i;
+const PREMIER_LEAGUE_RE =
+  /\b(?:ipl|indian\s*premier\s*league|wpl|bbl|big\s*bash|psl|cpl|sa20|ilt20|the\s*hundred|mlc)\b/i;
+const KNOCKOUT_RE =
+  /\b(?:final|semi[-\s]?final|qualifier|eliminator|super\s*eight|super\s*8|knockout)\b/i;
+
+function getPhaseRank(m) {
   if (m.matchStarted && !m.matchEnded) return 0; // Live first
-  if (m.matchEnded) return 1; // Most recent ended second (for featured match selection)
-  return 2; // Upcoming last
+  if (!m.matchStarted && !m.matchEnded) return 1; // Upcoming after live
+  return 2; // Ended last
 }
 
-function getListSortRank(m) {
-  if (m.matchStarted && !m.matchEnded) return 0; // Live first
-  if (!m.matchStarted && !m.matchEnded) return 1; // Upcoming second
-  return 2; // Ended last
+export function getMatchImportance(m) {
+  let score = 0;
+  const name = String(m?.name ?? '');
+  const type = String(m?.matchType ?? '').toLowerCase();
+
+  if (KNOCKOUT_RE.test(name)) score += 40;
+  if (MAJOR_EVENT_RE.test(name)) score += 35;
+  if (PREMIER_LEAGUE_RE.test(name)) score += 25;
+
+  if (Array.isArray(m?.teams)) {
+    let majorCount = 0;
+    for (const team of m.teams) {
+      if (MAJOR_TEAMS.has(String(team || '').trim().toLowerCase())) {
+        majorCount += 1;
+      }
+    }
+    score += Math.min(2, majorCount) * 15;
+  }
+
+  if (type === 'test' || type === 'odi' || type === 't20i') score += 10;
+  else if (type === 't20') score += 5;
+
+  if (Array.isArray(m?.score) && m.score.length > 0) score += 10;
+  return score;
 }
 
 function toTimestampMs(dateStr) {
@@ -132,32 +174,33 @@ function toTimestampMs(dateStr) {
   return Number.isFinite(ts) ? ts : 0;
 }
 
+function compareMatches(a, b) {
+  const rankDiff = getPhaseRank(a) - getPhaseRank(b);
+  if (rankDiff !== 0) return rankDiff;
+
+  const importanceDiff = getMatchImportance(b) - getMatchImportance(a);
+  if (importanceDiff !== 0) return importanceDiff;
+
+  const tsA = toTimestampMs(a.dateTimeGMT);
+  const tsB = toTimestampMs(b.dateTimeGMT);
+  if (getPhaseRank(a) === 1) {
+    // Upcoming: soonest first.
+    return (tsA || Infinity) - (tsB || Infinity);
+  }
+  // Live / ended: most recent first.
+  return tsB - tsA;
+}
+
 export function sortExternalMatches(matches) {
-  return [...matches].sort((a, b) => getListSortRank(a) - getListSortRank(b));
+  if (!Array.isArray(matches)) return [];
+  return [...matches].sort(compareMatches);
 }
 
 export function pickFeaturedMatch(matches) {
   if (!Array.isArray(matches) || matches.length === 0) return null;
   const candidates = matches.filter((m) => m && m.id && m.teams.length > 0);
   if (candidates.length === 0) return null;
-
-  return [...candidates].sort((a, b) => {
-    const rankDiff = getMatchSortRank(a) - getMatchSortRank(b);
-    if (rankDiff !== 0) return rankDiff;
-
-    // Prefer matches with reported scores within the same phase.
-    const scoreDiff = (b.score.length > 0 ? 1 : 0) - (a.score.length > 0 ? 1 : 0);
-    if (scoreDiff !== 0) return scoreDiff;
-
-    const tsA = toTimestampMs(a.dateTimeGMT);
-    const tsB = toTimestampMs(b.dateTimeGMT);
-    if (getMatchSortRank(a) === 2) {
-      // Upcoming: soonest first.
-      return (tsA || Infinity) - (tsB || Infinity);
-    }
-    // Live / ended: most recent first.
-    return tsB - tsA;
-  })[0];
+  return [...candidates].sort(compareMatches)[0];
 }
 
 function buildSnapshotSummary(match, latestScore) {
