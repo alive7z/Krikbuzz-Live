@@ -32,7 +32,6 @@ export default function Chat({
     listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
-  const isPreviewMode = Boolean(user) && !token;
   const remaining = MAX_MESSAGE_LENGTH - text.length;
 
   async function sendMessage() {
@@ -267,20 +266,6 @@ export default function Chat({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-[var(--kb-space-2)]">
-          {isPreviewMode && (
-            <div className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]" role="status">
-              <span>Preview mode has no server token. Log in to send messages.</span>
-              <button
-                type="button"
-                onClick={() => onOpenAuth?.('login')}
-                className="kb-btn-secondary"
-                style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
-              >
-                Log in
-              </button>
-            </div>
-          )}
-
           {error && (
             <div
               className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]"
@@ -314,14 +299,14 @@ export default function Chat({
                 if (error) setError('');
               }}
               maxLength={MAX_MESSAGE_LENGTH}
-              disabled={sending || isPreviewMode}
+              disabled={sending}
               placeholder="Say something about the match…"
               className="kb-input min-w-0 flex-1"
               autoComplete="off"
             />
             <button
               type="submit"
-              disabled={sending || isPreviewMode || !text.trim()}
+              disabled={sending || !text.trim()}
               className="kb-btn-primary shrink-0"
               style={{ minHeight: '2.9rem', paddingInline: 'var(--kb-space-4)' }}
             >
