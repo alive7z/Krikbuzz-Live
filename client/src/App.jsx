@@ -5,11 +5,8 @@ import Match from './pages/Match.jsx';
 
 export default function App() {
   const { token, user, loading, login, signup, logout } = useAuth();
-  const [previewUser, setPreviewUser] = useState(null); // Temporary UI-only review state
   const [view, setView] = useState('match'); // 'match' | 'login' | 'signup'
   const [activeTab, setActiveTab] = useState('live');
-
-  const activeUser = user || previewUser;
 
   function handleOpenAuth(mode = 'login') {
     setView(mode === 'signup' ? 'signup' : 'login');
@@ -17,23 +14,15 @@ export default function App() {
 
   async function handleLogin(credentials) {
     await login(credentials);
-    setPreviewUser(null);
     setView('match');
   }
 
   async function handleSignup(details) {
     await signup(details);
-    setPreviewUser(null);
-    setView('match');
-  }
-
-  function handlePreviewLogin() {
-    setPreviewUser({ id: 'preview', name: 'Reviewer', role: 'preview' });
     setView('match');
   }
 
   function handleLogout() {
-    setPreviewUser(null);
     logout();
   }
 
@@ -43,7 +32,6 @@ export default function App() {
         initialMode={view}
         onLogin={handleLogin}
         onSignup={handleSignup}
-        onPreviewLogin={handlePreviewLogin}
         onCancel={() => setView('match')}
       />
     );
@@ -54,7 +42,7 @@ export default function App() {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       token={token}
-      user={activeUser}
+      user={user}
       authLoading={loading}
       onOpenAuth={handleOpenAuth}
       onLogout={handleLogout}
