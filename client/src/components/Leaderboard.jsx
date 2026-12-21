@@ -1,4 +1,39 @@
-export default function Leaderboard({ leaderboard = [], user = null, loading = false }) {
+export default function Leaderboard({
+  leaderboard = [],
+  user = null,
+  loading = false,
+  error = '',
+  onRetry,
+}) {
+  if (error && leaderboard.length === 0) {
+    return (
+      <section
+        className="kb-surface-card p-[var(--kb-space-6)] text-center space-y-[var(--kb-space-3)]"
+        role="alert"
+      >
+        <h2
+          className="text-lg font-bold tracking-tight"
+          style={{ color: 'var(--kb-text)' }}
+        >
+          Leaderboard
+        </h2>
+        <p className="text-sm" style={{ color: 'var(--kb-notice-text)' }}>
+          {error}
+        </p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="kb-btn-secondary"
+            style={{ minHeight: '2.75rem' }}
+          >
+            Retry
+          </button>
+        )}
+      </section>
+    );
+  }
+
   if (loading && leaderboard.length === 0) {
     return (
       <section
@@ -122,8 +157,8 @@ export default function Leaderboard({ leaderboard = [], user = null, loading = f
                       {row.rank}
                     </span>
                   </td>
-                  <td className="py-3 px-2 text-sm font-semibold min-w-[7rem]" style={{ color: 'var(--kb-text)' }}>
-                    <span className="truncate inline-block max-w-[10rem] align-bottom">
+                  <td className="py-3 px-2 text-sm font-semibold min-w-[6.5rem]" style={{ color: 'var(--kb-text)' }}>
+                    <span className="truncate inline-block max-w-[7.5rem] sm:max-w-[12rem] align-bottom">
                       {row.name}
                     </span>
                     {isMe && (
