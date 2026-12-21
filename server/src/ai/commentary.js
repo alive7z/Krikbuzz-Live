@@ -94,7 +94,24 @@ export function createCommentaryBatcher({
 } = {}) {
   const buffers = new Map(); // matchId -> Array<ballSnapshot>
   const pendingQueue = []; // Array<{ matchId, balls }>
+  const seenSeqsByMatch = new Map(); // matchId -> Set<number> (bounded to prevent memory leak)
+  const MAX_SEEN_SEQS = 240;
   let activeDrain = null;
+
+  function markSeqSeen(matchId, seq) {
+    let seen = seenSeqsByMatch.get(matchId);
+    if (!seen) {
+      seen = new Set();
+      seenSeqsByMatch.set(matchId, seen);
+    }
+    if (seen.has(seq)) return false;
+    seen.add(seq);
+    if (seen.size > MAX_SEEN_SEQS) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+    return true;
+  }
 
   function safeClientCount(matchId) {
     try {
@@ -232,6 +249,11 @@ export function createCommentaryBatcher({
         return;
       }
 
+      // Generate AI commentary strictly ONCE per (matchId, seq).
+      if (!markSeqSeen(matchId, ball.seq)) {
+        return;
+      }
+
       let buffer = buffers.get(matchId);
       if (!buffer) {
         buffer = [];
@@ -264,6 +286,7 @@ export function createCommentaryBatcher({
   function clear() {
     buffers.clear();
     pendingQueue.length = 0;
+    seenSeqsByMatch.clear();
   }
 
   return {

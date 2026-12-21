@@ -218,6 +218,7 @@ export default function Match({
   const soundEnabledRef = useRef(soundEnabled);
   const voiceEnabledRef = useRef(voiceEnabled);
   const maxSeqOnConnectRef = useRef(null);
+  const lastSpokenSeqRef = useRef(-1);
   const lastSoundAtRef = useRef(0);
   const reactionBurstIdRef = useRef(0);
 
@@ -680,11 +681,17 @@ export default function Match({
             lastSoundAtRef.current = nowMs;
             playMatchSound(soundEvent);
           }
-          // Speak ONLY fresh live demo balls — never initial replay or background demo on real views.
-          if (voiceEnabledRef.current && !viewingRealRef.current && isFreshLive) {
+          // Speak strictly ONCE per fresh live demo ball seq — never replay, dupes, or background demo.
+          if (
+            voiceEnabledRef.current &&
+            !viewingRealRef.current &&
+            isFreshLive &&
+            msg.seq > lastSpokenSeqRef.current
+          ) {
             const lang = readStoredCommentaryLang();
             const line = getBallCommentaryText(msg, lang);
             if (line) {
+              lastSpokenSeqRef.current = msg.seq;
               speakCommentaryLine(line, { lang });
             }
           }
@@ -1153,6 +1160,12 @@ export default function Match({
                             ? `${displayedMatch.teams.home?.shortName} vs ${displayedMatch.teams.away?.shortName}, ${displayedMatch.score?.runs ?? 0} for ${displayedMatch.score?.wickets ?? 0}.`
                             : '');
                       if (text) {
+                        if (latestBall?.seq !== undefined) {
+                          lastSpokenSeqRef.current = Math.max(
+                            lastSpokenSeqRef.current,
+                            latestBall.seq
+                          );
+                        }
                         speakCommentaryLine(text, { lang: activeLang });
                       }
                     }

@@ -378,4 +378,28 @@ describe('Commentary batcher', () => {
     expect(hasInvalidNumber('Shaandaar chaar run!', allowed, ctx, { hinglish: true })).toBe(false);
     expect(hasInvalidNumber('Kya shot hai, do not miss this 4!', allowed, ctx, { hinglish: true })).toBe(false);
   });
+
+  it('generates AI commentary strictly ONCE per ball seq even if enqueued twice', async () => {
+    const callAI = vi.fn(async () => ({
+      ok: true,
+      text: JSON.stringify({ lines: [] }),
+      provider: 'gemini',
+    }));
+
+    const batcher = createCommentaryBatcher({
+      gateway: { callAI },
+      getClientCount: () => 2,
+      logger: { warn: vi.fn() },
+    });
+
+    // Enqueue seq 1..5, then repeat seq 1..5 (must be ignored!), then seq 6 -> only 1 call!
+    for (let seq = 1; seq <= 5; seq += 1) batcher.enqueue(makeBall(seq));
+    for (let seq = 1; seq <= 5; seq += 1) batcher.enqueue(makeBall(seq));
+    await batcher.flushWait();
+    expect(callAI).toHaveBeenCalledTimes(0);
+
+    batcher.enqueue(makeBall(6));
+    await batcher.flushWait();
+    expect(callAI).toHaveBeenCalledTimes(1);
+  });
 });
