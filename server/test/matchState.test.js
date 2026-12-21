@@ -3,6 +3,8 @@ import {
   MAX_BALLS_IN_MEMORY,
   MAX_CHAT_MESSAGES_IN_MEMORY,
   computeReconnectDelay,
+  countBallFilters,
+  filterBalls,
   getCurrentOverBalls,
   getInitialSince,
   groupBallsByOver,
@@ -156,5 +158,35 @@ describe('client matchState helpers', () => {
     expect(grouped[0].balls.map((b) => b.seq)).toEqual([4, 3]);
     expect(grouped[1]).toMatchObject({ key: '1:1', over: 1, runs: 4, wickets: 1 });
     expect(grouped[1].balls.map((b) => b.seq)).toEqual([2, 1]);
+  });
+
+  it('filterBalls and countBallFilters share predicates, handle wide/noball+4/wicket, ignore snapshots, and stay immutable', () => {
+    expect(filterBalls([], 'all')).toEqual([]);
+    expect(countBallFilters([])).toEqual({ all: 0, wickets: 0, boundaries: 0, extras: 0 });
+
+    const sample = [
+      { ...ball(1, 1, 1, 0), batRuns: 0, extraRuns: 0, wicket: null },
+      { ...ball(2, 1, 1, 1, 'wide'), batRuns: 0, extraRuns: 1, wicket: null },
+      // No-ball with batRuns 4 must appear in BOTH boundaries and extras!
+      { ...ball(3, 1, 1, 5, 'noball'), batRuns: 4, extraRuns: 1, wicket: null },
+      { ...ball(4, 1, 1, 6), batRuns: 6, extraRuns: 0, wicket: null },
+      { ...ball(5, 1, 1, 0), batRuns: 0, extraRuns: 0, wicket: { kind: 'bowled', playerOut: 'A. Rao' } },
+      // Snapshots and placeholders must be excluded from all counts & filters
+      { ...ball(6, 1, 2, 4), kind: 'snapshot', batter: '—', bowler: '—', batRuns: 4, extraRuns: 0 },
+    ];
+    const snapshot = JSON.stringify(sample);
+
+    expect(countBallFilters(sample)).toEqual({
+      all: 5,
+      wickets: 1,
+      boundaries: 2,
+      extras: 2,
+    });
+    expect(filterBalls(sample, 'all').map((b) => b.seq)).toEqual([5, 4, 3, 2, 1]);
+    expect(filterBalls(sample, 'wickets').map((b) => b.seq)).toEqual([5]);
+    expect(filterBalls(sample, 'boundaries').map((b) => b.seq)).toEqual([4, 3]);
+    expect(filterBalls(sample, 'extras').map((b) => b.seq)).toEqual([3, 2]);
+    // Immutability check
+    expect(JSON.stringify(sample)).toBe(snapshot);
   });
 });
