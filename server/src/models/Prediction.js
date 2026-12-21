@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { Ball } from './Ball.js';
-import { BUCKETS, getBucketForRuns, scorePrediction } from '../domain/scorePrediction.js';
+import {
+  BUCKETS,
+  computeStreakAndBadges,
+  getBucketForRuns,
+  scorePrediction,
+} from '../domain/scorePrediction.js';
 
 const predictionSchema = new mongoose.Schema({
   matchId: { type: String, required: true },
@@ -154,8 +159,41 @@ export async function getLeaderboard(matchId, limit = 50) {
     },
   ]);
 
-  return rows.map((row, idx) => ({
-    rank: idx + 1,
-    ...row,
-  }));
+  if (rows.length === 0) {
+    return [];
+  }
+
+  // Single batched query for all top-N users (prevents N+1 queries).
+  const topIds = rows.map((r) => new mongoose.Types.ObjectId(r.userId));
+  const scoredRows = await Prediction.find({
+    matchId,
+    status: 'scored',
+    points: { $ne: null },
+    userId: { $in: topIds },
+  })
+    .select('userId cycle innings over points status createdAt')
+    .sort({ cycle: 1, innings: 1, over: 1, createdAt: 1 })
+    .lean();
+
+  const byUser = new Map();
+  for (const pred of scoredRows) {
+    const uid = pred.userId.toString();
+    let list = byUser.get(uid);
+    if (!list) {
+      list = [];
+      byUser.set(uid, list);
+    }
+    list.push(pred);
+  }
+
+  return rows.map((row, idx) => {
+    const streak = computeStreakAndBadges(byUser.get(row.userId) ?? []);
+    return {
+      rank: idx + 1,
+      ...row,
+      currentStreak: streak.currentStreak,
+      bestStreak: streak.bestStreak,
+      badges: streak.badges,
+    };
+  });
 }

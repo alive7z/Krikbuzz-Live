@@ -6,7 +6,7 @@ import {
   getLeaderboard,
   toPublicPrediction,
 } from '../models/Prediction.js';
-import { BUCKETS } from '../domain/scorePrediction.js';
+import { BUCKETS, computeStreakAndBadges } from '../domain/scorePrediction.js';
 
 const predictionSchema = z.object({
   over: z
@@ -93,17 +93,42 @@ export function createPredictionsRouter({ requireAuth }) {
   router.get('/:id/predictions/me', requireAuth, async (req, res, next) => {
     try {
       const matchId = req.params.id;
-      const exists = await Match.exists({ _id: matchId });
-      if (!exists) {
+      const scope = req.query.scope === undefined ? 'all' : String(req.query.scope);
+      if (scope !== 'current' && scope !== 'all') {
+        return res.status(400).json({ error: 'Scope must be "current" or "all"' });
+      }
+
+      const match = await Match.findById(matchId).select('cycle').lean();
+      if (!match) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
-      const rows = await Prediction.find({ matchId, userId: req.user.id })
-        .sort({ createdAt: -1 })
-        .limit(40)
-        .lean();
+      const listFilter = { matchId, userId: req.user.id };
+      if (scope === 'current') {
+        listFilter.cycle = match.cycle ?? 1;
+      }
 
-      return res.status(200).json({ predictions: rows.map(toPublicPrediction) });
+      const [rows, allScored] = await Promise.all([
+        Prediction.find(listFilter).sort({ createdAt: -1 }).limit(40).lean(),
+        // Compute stats across ALL scored predictions so >40 picks never drop streaks/badges.
+        Prediction.find({
+          matchId,
+          userId: req.user.id,
+          status: 'scored',
+          points: { $ne: null },
+        })
+          .select('cycle innings over points status createdAt')
+          .sort({ cycle: 1, innings: 1, over: 1, createdAt: 1 })
+          .lean(),
+      ]);
+
+      const stats = computeStreakAndBadges(allScored);
+
+      return res.status(200).json({
+        predictions: rows.map(toPublicPrediction),
+        stats,
+        scope,
+      });
     } catch (err) {
       return next(err);
     }
