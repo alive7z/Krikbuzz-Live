@@ -652,6 +652,12 @@ export default function Match({
           </div>
         )}
 
+        <OtherMatchesRow
+          matches={otherMatches.matches}
+          updatedAt={otherMatches.updatedAt}
+          loading={loadingOtherMatches}
+        />
+
         <div ref={scoreStageRef}>
           <Scoreboard
             match={match}
@@ -661,12 +667,6 @@ export default function Match({
             scorecard={scorecard}
           />
         </div>
-
-        <OtherMatchesRow
-          matches={otherMatches.matches}
-          updatedAt={otherMatches.updatedAt}
-          loading={loadingOtherMatches}
-        />
 
         {showReconnectingBanner && (
           <div

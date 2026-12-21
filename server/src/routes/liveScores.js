@@ -38,18 +38,30 @@ function normalizeMatch(raw) {
   const score = Array.isArray(raw?.score)
     ? raw.score
         .filter((s) => s && typeof s === 'object')
-        .map((s) => ({
-          inning: typeof s.inning === 'string' ? s.inning : '',
-          runs: Number.isFinite(Number(s.runs)) ? Number(s.runs) : 0,
-          wickets: Number.isFinite(Number(s.wickets)) ? Number(s.wickets) : 0,
-          overs: s.overs !== undefined && s.overs !== null ? String(s.overs) : '0',
-        }))
+        .map((s) => {
+          const runsVal = s.r ?? s.runs;
+          const wicketsVal = s.w ?? s.wickets;
+          const oversVal = s.o ?? s.overs;
+          return {
+            inning: typeof s.inning === 'string' ? s.inning : '',
+            runs: Number.isFinite(Number(runsVal)) ? Number(runsVal) : 0,
+            wickets: Number.isFinite(Number(wicketsVal)) ? Number(wicketsVal) : 0,
+            overs: oversVal !== undefined && oversVal !== null ? String(oversVal) : '0',
+          };
+        })
     : [];
 
   return {
     id: String(raw?.id ?? ''),
     name: typeof raw?.name === 'string' ? raw.name : teams.join(' vs '),
     matchType: typeof raw?.matchType === 'string' ? raw.matchType : '',
+    venue: typeof raw?.venue === 'string' ? raw.venue : '',
+    dateTimeGMT:
+      typeof raw?.dateTimeGMT === 'string'
+        ? raw.dateTimeGMT
+        : typeof raw?.date === 'string'
+          ? raw.date
+          : '',
     teams: teams.length > 0 ? teams : shortNames,
     shortNames,
     score,
@@ -57,6 +69,16 @@ function normalizeMatch(raw) {
     matchStarted: Boolean(raw?.matchStarted),
     matchEnded: Boolean(raw?.matchEnded),
   };
+}
+
+function getMatchSortRank(m) {
+  if (m.matchStarted && !m.matchEnded) return 0; // Live first
+  if (!m.matchStarted && !m.matchEnded) return 1; // Upcoming second
+  return 2; // Ended last
+}
+
+function sortMatchesLiveFirst(matches) {
+  return [...matches].sort((a, b) => getMatchSortRank(a) - getMatchSortRank(b));
 }
 
 function fetchWithTimeout(fetchImpl, url, timeoutMs) {
@@ -124,7 +146,9 @@ export function createLiveScoresRouter({
 
       const now = clockFn();
       cached = {
-        matches: json.data.map(normalizeMatch).filter((m) => m.id),
+        matches: sortMatchesLiveFirst(
+          json.data.map(normalizeMatch).filter((m) => m.id)
+        ),
         updatedAt: new Date(now).toISOString(),
         fetchedAtMs: now,
       };

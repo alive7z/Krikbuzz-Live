@@ -35,9 +35,31 @@ describe('GET /api/live-scores (CricketData.org proxy)', () => {
     const fetchImpl = vi.fn(async () =>
       makeApiSuccess([
         {
+          id: 'ended-1',
+          name: 'SA vs PAK, 2nd ODI',
+          matchType: 'odi',
+          status: 'South Africa won by 20 runs',
+          teams: ['South Africa', 'Pakistan'],
+          score: [{ r: 280, w: 7, o: 50, inning: 'SA Inning 1' }],
+          matchStarted: true,
+          matchEnded: true,
+        },
+        {
+          id: 'upcoming-1',
+          name: 'ENG vs WI, 1st T20I',
+          matchType: 't20',
+          status: 'Match starts at 14:00 GMT',
+          teams: ['England', 'West Indies'],
+          score: [],
+          matchStarted: false,
+          matchEnded: false,
+        },
+        {
           id: 'real-1',
           name: 'India vs Australia, 1st T20I',
           matchType: 't20',
+          venue: 'Wankhede Stadium, Mumbai',
+          dateTimeGMT: '2026-12-21T13:30:00',
           status: 'India need 12 runs',
           teams: ['India', 'Australia'],
           teamInfo: [
@@ -45,8 +67,8 @@ describe('GET /api/live-scores (CricketData.org proxy)', () => {
             { name: 'Australia', shortname: 'AUS' },
           ],
           score: [
-            { runs: 165, wickets: 6, overs: 20, inning: 'Australia Inning 1' },
-            { runs: 154, wickets: 4, overs: 18.2, inning: 'India Inning 1' },
+            { r: 165, w: 6, o: 20, inning: 'Australia Inning 1' },
+            { r: 154, w: 4, o: 18.2, inning: 'India Inning 1' },
           ],
           matchStarted: true,
           matchEnded: false,
@@ -74,22 +96,24 @@ describe('GET /api/live-scores (CricketData.org proxy)', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(r1.body.stale).toBe(false);
     expect(r1.body.updatedAt).toBe('2026-12-21T12:00:00.000Z');
-    expect(r1.body.matches).toEqual([
-      {
-        id: 'real-1',
-        name: 'India vs Australia, 1st T20I',
-        matchType: 't20',
-        teams: ['India', 'Australia'],
-        shortNames: ['IND', 'AUS'],
-        score: [
-          { inning: 'Australia Inning 1', runs: 165, wickets: 6, overs: '20' },
-          { inning: 'India Inning 1', runs: 154, wickets: 4, overs: '18.2' },
-        ],
-        status: 'India need 12 runs',
-        matchStarted: true,
-        matchEnded: false,
-      },
-    ]);
+    // Live matches come first, then upcoming, then ended
+    expect(r1.body.matches.map((m) => m.id)).toEqual(['real-1', 'upcoming-1', 'ended-1']);
+    expect(r1.body.matches[0]).toEqual({
+      id: 'real-1',
+      name: 'India vs Australia, 1st T20I',
+      matchType: 't20',
+      venue: 'Wankhede Stadium, Mumbai',
+      dateTimeGMT: '2026-12-21T13:30:00',
+      teams: ['India', 'Australia'],
+      shortNames: ['IND', 'AUS'],
+      score: [
+        { inning: 'Australia Inning 1', runs: 165, wickets: 6, overs: '20' },
+        { inning: 'India Inning 1', runs: 154, wickets: 4, overs: '18.2' },
+      ],
+      status: 'India need 12 runs',
+      matchStarted: true,
+      matchEnded: false,
+    });
 
     // Inside cache window -> still 1 fetch
     now += 60_000;
