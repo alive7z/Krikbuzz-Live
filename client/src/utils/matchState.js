@@ -1,6 +1,7 @@
 // Pure client match-state helpers — zero React or network imports.
 
 export const MAX_BALLS_IN_MEMORY = 120;
+export const MAX_CHAT_MESSAGES_IN_MEMORY = 100;
 
 export function getInitialSince(lastSeq) {
   return Math.max(0, (Number(lastSeq) || 0) - 30);
@@ -23,6 +24,48 @@ export function mergeBalls(existingBalls, incomingBall, maxCount = MAX_BALLS_IN_
   return [...list, incomingBall]
     .sort((a, b) => b.seq - a.seq)
     .slice(0, maxCount);
+}
+
+export function patchBallCommentary(existingBalls, update) {
+  if (
+    !Array.isArray(existingBalls) ||
+    !update ||
+    typeof update.seq !== 'number' ||
+    typeof update.commentary !== 'string'
+  ) {
+    return existingBalls;
+  }
+
+  const idx = existingBalls.findIndex((b) => b.seq === update.seq);
+  if (idx === -1 || existingBalls[idx].commentary === update.commentary) {
+    return existingBalls;
+  }
+
+  const next = existingBalls.slice();
+  next[idx] = { ...next[idx], commentary: update.commentary };
+  return next;
+}
+
+export function mergeChatMessage(
+  existingMessages,
+  incomingMessage,
+  maxCount = MAX_CHAT_MESSAGES_IN_MEMORY
+) {
+  if (
+    !incomingMessage ||
+    typeof incomingMessage.id !== 'string' ||
+    !incomingMessage.id
+  ) {
+    return existingMessages;
+  }
+
+  const list = Array.isArray(existingMessages) ? existingMessages : [];
+  if (list.some((m) => m.id === incomingMessage.id)) {
+    return list;
+  }
+
+  const next = [...list, incomingMessage];
+  return next.length > maxCount ? next.slice(-maxCount) : next;
 }
 
 export function getCurrentOverBalls(balls, fallbackInnings = 1) {
