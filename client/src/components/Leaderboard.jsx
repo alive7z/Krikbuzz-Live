@@ -158,19 +158,58 @@ export default function Leaderboard({
                     </span>
                   </td>
                   <td className="py-3 px-2 text-sm font-semibold min-w-[6.5rem]" style={{ color: 'var(--kb-text)' }}>
-                    <span className="truncate inline-block max-w-[7.5rem] sm:max-w-[12rem] align-bottom">
-                      {row.name}
-                    </span>
-                    {isMe && (
-                      <span
-                        className="ml-2 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                        style={{
-                          backgroundColor: 'rgba(59, 130, 246, 0.25)',
-                          color: 'var(--kb-text)',
-                        }}
-                      >
-                        You
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate max-w-[6rem] sm:max-w-[11rem]">
+                        {row.name}
                       </span>
+                      {isMe && (
+                        <span
+                          className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                            color: 'var(--kb-text)',
+                          }}
+                        >
+                          You
+                        </span>
+                      )}
+                      {row.currentStreak > 0 && (
+                        <span
+                          className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                          title={`Current streak: ${row.currentStreak}`}
+                          style={{
+                            backgroundImage:
+                              row.currentStreak >= 3
+                                ? 'var(--kb-accent-gradient)'
+                                : 'none',
+                            backgroundColor:
+                              row.currentStreak >= 3
+                                ? 'transparent'
+                                : 'rgba(148, 163, 184, 0.16)',
+                            color: 'var(--kb-text)',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {row.currentStreak}x
+                        </span>
+                      )}
+                    </div>
+                    {Array.isArray(row.badges) && row.badges.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {row.badges.slice(0, 2).map((badge) => (
+                          <span
+                            key={badge}
+                            className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap"
+                            style={{
+                              backgroundColor: 'rgba(99, 102, 241, 0.16)',
+                              border: '1px solid rgba(129, 140, 248, 0.35)',
+                              color: 'var(--kb-text-secondary)',
+                            }}
+                          >
+                            {badge}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </td>
                   <td

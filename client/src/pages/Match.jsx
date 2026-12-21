@@ -170,6 +170,8 @@ export default function Match({
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState('');
   const [myPredictions, setMyPredictions] = useState([]);
+  const [myPredictionStats, setMyPredictionStats] = useState(null);
+  const [predictionScope, setPredictionScope] = useState('all');
   const [announcement, setAnnouncement] = useState('');
   const [reactionBurst, setReactionBurst] = useState(null);
   const reactionBurstIdRef = useRef(0);
@@ -380,14 +382,16 @@ export default function Match({
     }
   }, [activeMatchId]);
 
-  const fetchMyPredictions = useCallback(async () => {
+  const fetchMyPredictions = useCallback(async (scopeOverride = null) => {
     if (!token || !activeMatchId) {
       setMyPredictions([]);
+      setMyPredictionStats(null);
       return;
     }
+    const targetScope = scopeOverride ?? predictionScope;
     try {
       const res = await fetch(
-        `/api/matches/${encodeURIComponent(activeMatchId)}/predictions/me`,
+        `/api/matches/${encodeURIComponent(activeMatchId)}/predictions/me?scope=${encodeURIComponent(targetScope)}`,
         {
           headers: { Authorization: `Bearer ${token}` },
         }
@@ -401,10 +405,13 @@ export default function Match({
       if (Array.isArray(data.predictions)) {
         setMyPredictions(data.predictions);
       }
+      if (data.stats) {
+        setMyPredictionStats(data.stats);
+      }
     } catch {
       // Non-fatal: user can still submit new predictions.
     }
-  }, [token, activeMatchId, onLogout]);
+  }, [token, activeMatchId, predictionScope, onLogout]);
 
   const fetchChat = useCallback(async () => {
     if (!activeMatchId) return;
@@ -743,6 +750,12 @@ export default function Match({
           user={user}
           token={token}
           myPredictions={myPredictions}
+          stats={myPredictionStats}
+          scope={predictionScope}
+          onScopeChange={(nextScope) => {
+            setPredictionScope(nextScope);
+            fetchMyPredictions(nextScope);
+          }}
           onOpenAuth={onOpenAuth}
           onPredictionCreated={(created) =>
             setMyPredictions((prev) =>

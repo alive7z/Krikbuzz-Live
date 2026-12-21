@@ -61,6 +61,9 @@ export default function Predict({
   user,
   token,
   myPredictions = [],
+  stats = null,
+  scope = 'all',
+  onScopeChange,
   onOpenAuth,
   onPredictionCreated,
   onUnauthorized,
@@ -319,25 +322,104 @@ export default function Predict({
         </form>
       </section>
 
+      {/* Personal all-time stats strip */}
+      <section
+        className="kb-surface-card px-[var(--kb-space-4)] py-[var(--kb-space-3)]"
+        aria-label="Prediction stats"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-muted)' }}
+          >
+            All-time streak · Best · Exact hits
+          </span>
+          <span
+            className="text-sm font-extrabold"
+            style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
+          >
+            {stats?.currentStreak ?? 0}x · {stats?.bestStreak ?? 0}x · {stats?.exactCount ?? 0}
+          </span>
+        </div>
+        {Array.isArray(stats?.badges) && stats.badges.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {stats.badges.map((badge) => (
+              <span
+                key={badge}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'rgba(99, 102, 241, 0.16)',
+                  border: '1px solid rgba(129, 140, 248, 0.35)',
+                  color: 'var(--kb-text)',
+                }}
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* My recent predictions */}
       <section
         className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)]"
         aria-labelledby="recent-predictions-heading"
       >
-        <h3
-          id="recent-predictions-heading"
-          className="text-sm font-bold uppercase tracking-wider"
-          style={{ color: 'var(--kb-text-secondary)' }}
-        >
-          My recent predictions
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
+          <h3
+            id="recent-predictions-heading"
+            className="text-sm font-bold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-secondary)' }}
+          >
+            My recent predictions
+          </h3>
+
+          <div
+            role="group"
+            aria-label="Prediction history filter"
+            className="inline-flex p-0.5 rounded-full"
+            style={{
+              backgroundColor: 'var(--kb-bg-elevated)',
+              border: '1px solid var(--kb-border)',
+            }}
+          >
+            {[
+              { id: 'current', label: 'This cycle' },
+              { id: 'all', label: 'All cycles' },
+            ].map((opt) => {
+              const active = scope === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onScopeChange?.(opt.id)}
+                  className="kb-focusable px-3 py-1 rounded-full text-xs font-semibold"
+                  style={{
+                    minHeight: '2rem',
+                    border: 'none',
+                    cursor: 'pointer',
+                    backgroundImage: active ? 'var(--kb-accent-gradient)' : 'none',
+                    backgroundColor: active ? 'transparent' : 'transparent',
+                    color: active ? 'var(--kb-text)' : 'var(--kb-text-secondary)',
+                    transition: 'all var(--kb-transition-fast)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {myPredictions.length === 0 ? (
           <p
             className="mt-[var(--kb-space-3)] text-sm"
             style={{ color: 'var(--kb-text-muted)' }}
           >
-            No predictions yet. Pick a run range for the next over above.
+            {scope === 'current'
+              ? 'No predictions in this cycle yet.'
+              : 'No predictions yet. Pick a run range for the next over above.'}
           </p>
         ) : (
           <ul className="mt-[var(--kb-space-3)] space-y-[var(--kb-space-2)] list-none m-0 p-0">
