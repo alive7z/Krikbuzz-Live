@@ -32,6 +32,14 @@ const matchSchema = new mongoose.Schema(
     overLocks: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
     // Latest completed innings summary (saved on innings end)
     lastSummary: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Data source metadata ("simulator" or "cricketdata")
+    source: { type: String, enum: ['simulator', 'cricketdata'], default: 'simulator' },
+    externalId: { type: String, default: null },
+    matchType: { type: String, default: '' },
+    venue: { type: String, default: '' },
+    statusText: { type: String, default: '' },
+    lastSnapshotKey: { type: String, default: null },
+    lastSyncedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

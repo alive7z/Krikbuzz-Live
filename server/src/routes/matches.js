@@ -57,6 +57,12 @@ function getNextPredictOver(lockedOver) {
 function toPublicMatch(match) {
   const st = match.state;
   const lockedOver = match.lockedOver ?? null;
+  const source = match.source === 'cricketdata' ? 'cricketdata' : 'simulator';
+  const status = st?.status ?? 'live';
+  const nextPredictOver =
+    source === 'cricketdata' && status !== 'live'
+      ? null
+      : getNextPredictOver(lockedOver);
   return {
     id: match._id,
     teams: {
@@ -71,9 +77,14 @@ function toPublicMatch(match) {
     lastSeq: match.lastSeq ?? 0,
     innings: st?.innings ?? 1,
     target: st?.target ?? null,
-    status: st?.status ?? 'live',
+    status,
+    source,
+    matchType: match.matchType ?? '',
+    venue: match.venue ?? '',
+    statusText: match.statusText ?? '',
+    lastSyncedAt: match.lastSyncedAt ? new Date(match.lastSyncedAt).toISOString() : null,
     lockedOver,
-    nextPredictOver: getNextPredictOver(lockedOver),
+    nextPredictOver,
     score: getScoreSummary(st),
     lastSummary: match.lastSummary ?? null,
   };

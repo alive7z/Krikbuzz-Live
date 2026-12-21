@@ -22,17 +22,20 @@ export function createApp({
   jwtSecret,
   loginRateLimiter,
   simulator = null,
+  cricketDataSync = null,
   hub = null,
   chatRateLimitStore,
   askRateLimitStore,
   aiGateway = null,
   liveScoresOptions,
+  useDbLiveScores = false,
   clientDistPath = DEFAULT_CLIENT_DIST,
 } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
 
   app.locals.simulator = simulator;
+  app.locals.cricketDataSync = cricketDataSync;
   app.locals.hub = hub;
   app.locals.chatRateLimitStore = chatRateLimitStore ?? null;
   app.locals.askRateLimitStore = askRateLimitStore ?? null;
@@ -58,7 +61,10 @@ export function createApp({
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/live-scores', createLiveScoresRouter(liveScoresOptions));
+  app.use(
+    '/api/live-scores',
+    createLiveScoresRouter({ ...(liveScoresOptions ?? {}), useDbCache: useDbLiveScores })
+  );
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
   app.use('/api/matches', createMatchesRouter());
   app.use('/api/matches', createAskRouter({ requireAuth, askRateLimitStore, aiGateway }));

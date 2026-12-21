@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { ExternalCache } from '../models/ExternalCache.js';
+import { EXTERNAL_CACHE_ID } from '../live/cricketDataSync.js';
 
 const CRICAPI_BASE = 'https://api.cricapi.com/v1/currentMatches';
 const DEFAULT_CACHE_SECONDS = 900;
@@ -117,6 +119,7 @@ export function createLiveScoresRouter({
   clockFn = () => Date.now(),
   timeoutMs = DEFAULT_TIMEOUT_MS,
   logger = console,
+  useDbCache = false,
 } = {}) {
   const router = Router();
   const cacheTtlMs = parseCacheSeconds(env.LIVE_CACHE_SECONDS) * 1000;
@@ -160,6 +163,23 @@ export function createLiveScoresRouter({
   }
 
   router.get('/', async (_req, res) => {
+    // In real-data mode, always serve strictly from MongoDB (never hit CricketData per user request).
+    if (useDbCache) {
+      try {
+        const doc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();
+        if (!doc) {
+          return res.status(200).json({ matches: [], updatedAt: null, stale: false });
+        }
+        return res.status(200).json({
+          matches: Array.isArray(doc.matches) ? doc.matches : [],
+          updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : null,
+          stale: Boolean(doc.stale),
+        });
+      } catch {
+        return res.status(200).json({ matches: [], updatedAt: null, stale: true });
+      }
+    }
+
     const apiKey = String(env.CRICKETDATA_API_KEY ?? '').trim();
     if (!apiKey) {
       return res.status(200).json({ matches: [], updatedAt: null, stale: false });

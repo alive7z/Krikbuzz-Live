@@ -226,7 +226,15 @@ export default function Scoreboard({
             {innings === 2 ? '2nd Inn' : '1st Inn'}
           </span>
 
-          <span className="kb-status-pill">Simulated</span>
+          <span className="kb-status-pill">
+            {match?.source === 'cricketdata'
+              ? match?.status === 'ended'
+                ? 'Final'
+                : match?.status === 'upcoming'
+                  ? 'Upcoming'
+                  : 'CricketData'
+              : 'Simulated'}
+          </span>
         </div>
 
         {home && away && (
@@ -258,6 +266,14 @@ export default function Scoreboard({
           >
             {match ? `${score.runs}/${score.wickets}` : '— / —'}
           </div>
+          {match?.source === 'cricketdata' && match?.statusText && (
+            <p
+              className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
+              style={{ color: 'var(--kb-text-secondary)', overflowWrap: 'anywhere' }}
+            >
+              {match.statusText}
+            </p>
+          )}
           {innings === 2 && target !== null && (
             <p
               className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"

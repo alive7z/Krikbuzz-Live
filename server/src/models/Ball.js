@@ -15,9 +15,10 @@ const ballSchema = new mongoose.Schema({
   seq: { type: Number, required: true },
   cycle: { type: Number, required: true },
   innings: { type: Number, required: true, enum: [1, 2] },
-  // 1-indexed overs (1..20) and ball slot being bowled (1..6)
-  over: { type: Number, required: true, min: 1, max: 20 },
+  // 1-indexed overs (T20 uses 1..20; real ODI/Test snapshots can exceed 20)
+  over: { type: Number, required: true, min: 1 },
   ball: { type: Number, required: true, min: 1, max: 6 },
+  kind: { type: String, enum: ['ball', 'snapshot'], default: 'ball' },
   batter: { type: String, required: true },
   bowler: { type: String, required: true },
   runs: { type: Number, required: true },
@@ -54,7 +55,7 @@ export function toPublicBallMessage(b) {
       }
     : null;
 
-  return {
+  const msg = {
     type: 'ball',
     seq: b.seq,
     innings: b.innings,
@@ -72,4 +73,8 @@ export function toPublicBallMessage(b) {
     commentary: b.commentary,
     ts: b.ts,
   };
+  if (b.kind === 'snapshot') {
+    msg.kind = 'snapshot';
+  }
+  return msg;
 }
