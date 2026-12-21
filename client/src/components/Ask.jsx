@@ -405,7 +405,7 @@ export default function Ask({
             }}
             maxLength={MAX_QUESTION_LENGTH}
             disabled={asking || isPreviewMode}
-            placeholder="e.g. How many runs did A. Rao score?"
+            placeholder="Ask about score, run rate, extras, or a player…"
             className="kb-input min-w-0 flex-1"
             autoComplete="off"
           />
@@ -496,13 +496,13 @@ export default function Ask({
               >
                 <p
                   className="text-xs font-semibold"
-                  style={{ color: 'var(--kb-text-secondary)' }}
+                  style={{ color: 'var(--kb-text-secondary)', overflowWrap: 'anywhere' }}
                 >
                   Q: <span style={{ color: 'var(--kb-text)' }}>{item.question}</span>
                 </p>
                 <p
                   className="text-sm font-medium leading-snug"
-                  style={{ color: 'var(--kb-text)' }}
+                  style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
                 >
                   {item.answer}
                 </p>
