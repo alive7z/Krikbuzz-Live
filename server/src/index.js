@@ -2,6 +2,7 @@ import http from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { createCommentaryBatcher } from './ai/commentary.js';
+import { generateInningsSummary } from './ai/summary.js';
 import { loadConfig } from './config.js';
 import { Ball } from './models/Ball.js';
 import { createWsHub } from './realtime/hub.js';
@@ -45,6 +46,13 @@ async function start() {
           commentaryBatcher.enqueue(ball);
         },
         onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+        onInningsEnd: ({ matchId, cycle, innings }) =>
+          generateInningsSummary({
+            matchId,
+            cycle,
+            innings,
+            onSummary: ({ matchId: id, payload }) => hub?.broadcast(id, payload),
+          }),
       });
       await simulator.init();
     }
