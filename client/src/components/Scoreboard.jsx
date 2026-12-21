@@ -439,7 +439,7 @@ export default function Scoreboard({
           </div>
 
           {realBowler && (
-            <div className="space-y-1.5 min-w-0 sm:border-l sm:pl-[var(--kb-space-4)]" style={{ borderColor: 'var(--kb-border)' }}>
+            <div className="space-y-1.5 min-w-0 pt-2.5 border-t sm:pt-0 sm:border-t-0 sm:border-l sm:pl-[var(--kb-space-4)]" style={{ borderColor: 'var(--kb-border)' }}>
               <div
                 className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--kb-text-muted)' }}
@@ -477,7 +477,7 @@ export default function Scoreboard({
             {realOverBalls.length > 0 ? `Over ${realOverBalls[0].over}` : 'This over'}
           </span>
           <div
-            className="flex items-center gap-[var(--kb-space-2)] overflow-x-auto pb-0.5"
+            className="flex items-center gap-[var(--kb-space-2)] overflow-x-auto kb-no-scrollbar pb-0.5"
             aria-label="Current over deliveries"
           >
             {realOverBalls.map((ball) => {

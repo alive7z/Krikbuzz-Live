@@ -1238,7 +1238,7 @@ export default function Match({
             <span className={compactHeaderVisible ? 'hidden sm:inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0' : 'inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0'}>
               <BrandMark />
               <span
-                className="text-base sm:text-lg font-extrabold tracking-tight"
+                className="hidden sm:inline text-base sm:text-lg font-extrabold tracking-tight"
                 style={{ color: 'var(--kb-text)' }}
               >
                 Krikbuzz Live
@@ -1257,72 +1257,61 @@ export default function Match({
           </div>
 
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? 'Mute match sound and haptics' : 'Enable match sound and haptics'}
-              title="Sound & haptics (iOS silent switch mutes Web Audio)"
-              className="kb-focusable inline-flex items-center justify-center rounded-full shrink-0"
-              style={{
-                minHeight: '2.75rem',
-                minWidth: '2.75rem',
-                border: soundEnabled
-                  ? '1px solid transparent'
-                  : '1px solid var(--kb-border-strong)',
-                backgroundImage: soundEnabled ? 'var(--kb-accent-gradient)' : 'none',
-                backgroundColor: soundEnabled ? 'transparent' : 'var(--kb-bg-elevated)',
-                color: 'var(--kb-text)',
-                cursor: 'pointer',
-              }}
-            >
-              {soundEnabled ? (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </svg>
-              ) : (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                  <line x1="17" y1="9" x2="23" y2="15" />
-                </svg>
-              )}
-            </button>
-            {voiceSupported && (
+            <div className="kb-header-toolbar" role="group" aria-label="Match controls">
               <button
                 type="button"
-                onClick={handleToggleVoice}
-                aria-pressed={voiceEnabled}
-                aria-label={voiceEnabled ? 'Turn off voice commentary' : 'Turn on voice commentary'}
-                title="Gemini AI voice commentary (EN / Hinglish)"
-                className="kb-focusable inline-flex items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold shrink-0"
+                onClick={handleToggleSound}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? 'Mute match sound and haptics' : 'Enable match sound and haptics'}
+                title="Sound & haptics (iOS silent switch mutes Web Audio)"
+                className="kb-focusable kb-icon-btn"
                 style={{
-                  minHeight: '2.75rem',
-                  minWidth: '2.75rem',
-                  border: voiceEnabled
-                    ? '1px solid transparent'
-                    : '1px solid var(--kb-border-strong)',
-                  backgroundImage: voiceEnabled ? 'var(--kb-accent-gradient)' : 'none',
-                  backgroundColor: voiceEnabled ? 'transparent' : 'var(--kb-bg-elevated)',
-                  color: 'var(--kb-text)',
-                  cursor: 'pointer',
+                  backgroundImage: soundEnabled ? 'var(--kb-accent-gradient)' : 'none',
                 }}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                  <line x1="12" y1="19" x2="12" y2="22" />
-                </svg>
-                <span className="hidden sm:inline">Voice</span>
+                {soundEnabled ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                )}
               </button>
-            )}
-            <TelemetryDrawer
-              socketStatus={socketStatus}
-              reconnectAttempt={reconnectAttempt}
-              lastBallLatencyMs={lastBallLatencyMs}
-            />
+              {voiceSupported && (
+                <button
+                  type="button"
+                  onClick={handleToggleVoice}
+                  aria-pressed={voiceEnabled}
+                  aria-label={voiceEnabled ? 'Turn off voice commentary' : 'Turn on voice commentary'}
+                  title="Gemini AI voice commentary (EN / Hinglish)"
+                  className="kb-focusable kb-icon-btn px-2 text-xs font-semibold"
+                  style={{
+                    backgroundImage: voiceEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                  }}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="22" />
+                  </svg>
+                  <span className="hidden md:inline">Voice</span>
+                </button>
+              )}
+              <TelemetryDrawer
+                socketStatus={socketStatus}
+                reconnectAttempt={reconnectAttempt}
+                lastBallLatencyMs={lastBallLatencyMs}
+              />
+              {user && (
+                <PushAlertToggle token={token} user={user} onUnauthorized={onLogout} />
+              )}
+            </div>
             {authLoading ? (
               <span
                 className="text-xs font-medium px-2"
@@ -1332,9 +1321,8 @@ export default function Match({
               </span>
             ) : user ? (
               <>
-                <PushAlertToggle token={token} user={user} onUnauthorized={onLogout} />
                 <span
-                  className="text-xs sm:text-sm font-medium truncate max-w-[5.5rem] sm:max-w-[10rem]"
+                  className="hidden sm:inline text-xs sm:text-sm font-medium truncate max-w-[8rem] md:max-w-[10rem]"
                   style={{ color: 'var(--kb-text)' }}
                   title={user.name}
                 >
@@ -1456,7 +1444,7 @@ export default function Match({
           </section>
 
           <aside
-            className="lg:sticky space-y-[var(--kb-space-4)] min-w-0 overflow-y-auto pr-1"
+            className="lg:sticky kb-aside-scroll space-y-[var(--kb-space-4)] min-w-0 overflow-y-auto pr-1"
             style={{
               top: 'calc(var(--kb-header-height) + 1rem)',
               maxHeight: 'calc(100vh - var(--kb-header-height) - 2rem)',
@@ -1538,8 +1526,9 @@ export default function Match({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md"
         aria-label="Match sections"
         style={{
-          backgroundColor: 'rgba(13, 18, 32, 0.96)',
-          borderColor: 'var(--kb-border)',
+          backgroundColor: 'rgba(10, 14, 26, 0.97)',
+          borderColor: 'var(--kb-border-strong)',
+          boxShadow: '0 -10px 28px -18px rgba(0, 0, 0, 0.85)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >

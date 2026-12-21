@@ -145,23 +145,15 @@ export default function TelemetryDrawer({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Open live telemetry status drawer"
-        className="kb-focusable inline-flex items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold shrink-0"
-        style={{
-          minHeight: '2.75rem',
-          minWidth: '2.75rem',
-          justifyContent: 'center',
-          border: '1px solid var(--kb-border-strong)',
-          backgroundColor: 'var(--kb-bg-elevated)',
-          color: 'var(--kb-text)',
-          cursor: 'pointer',
-        }}
+        title="Live telemetry status"
+        className="kb-focusable kb-icon-btn px-2 text-xs font-semibold shrink-0"
       >
         <span
           className="inline-block w-2 h-2 rounded-full shrink-0"
           style={{ backgroundColor: dotColor }}
           aria-hidden="true"
         />
-        <span className="hidden sm:inline">Status</span>
+        <span className="hidden md:inline">Status</span>
       </button>
 
       {open && (

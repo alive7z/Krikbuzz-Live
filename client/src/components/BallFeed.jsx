@@ -214,22 +214,30 @@ export default function BallFeed({
 
   return (
     <div className="space-y-[var(--kb-space-4)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <h2
-          className="text-sm font-bold uppercase tracking-wider"
-          style={{ color: 'var(--kb-text-secondary)' }}
-        >
-          Ball by Ball
-        </h2>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            className="text-sm font-bold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-secondary)' }}
+          >
+            Ball by Ball
+          </h2>
+          <span
+            className="sm:hidden text-xs font-medium"
+            style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+          >
+            {overGroups.length} over{overGroups.length === 1 ? '' : 's'}
+          </span>
+        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {typeof onSpeakLatest === 'function' && (
             <button
               type="button"
               onClick={() => onSpeakLatest(lang)}
-              className="kb-focusable inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+              className="kb-focusable inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
               style={{
-                minHeight: '1.75rem',
+                minHeight: '2rem',
                 backgroundColor: 'var(--kb-bg-elevated)',
                 border: '1px solid var(--kb-border-strong)',
                 color: 'var(--kb-text)',
@@ -280,7 +288,7 @@ export default function BallFeed({
           </div>
 
           <span
-            className="text-xs font-medium"
+            className="hidden sm:inline text-xs font-medium"
             style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
           >
             {overGroups.length} over{overGroups.length === 1 ? '' : 's'}
@@ -288,10 +296,10 @@ export default function BallFeed({
         </div>
       </div>
 
-      {/* Instant client-side filter chips (hidden on real matches with empty ball feeds) */}
+      {/* Instant client-side filter chips (single-row scroll on 360px phones) */}
       {!isRealData && realBalls.length > 0 && (
         <div
-          className="flex flex-wrap items-center gap-[var(--kb-space-2)]"
+          className="flex flex-nowrap overflow-x-auto kb-no-scrollbar sm:flex-wrap items-center gap-[var(--kb-space-2)] -mx-1 px-1 pb-0.5"
           role="group"
           aria-label="Filter deliveries"
         >
@@ -304,7 +312,7 @@ export default function BallFeed({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setFilterKey(chip.key)}
-                className="kb-focusable inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                className="kb-focusable shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap"
                 style={{
                   minHeight: '2.5rem',
                   border: isActive
@@ -397,10 +405,17 @@ export default function BallFeed({
             {group.balls.map((ball) => {
               const badge = getBadgeMeta(ball);
               const isWideText = badge.label.length > 2;
+              const rowAccent = ball.wicket
+                ? 'kb-wicket-row'
+                : ball.batRuns === 6
+                  ? 'kb-six-row'
+                  : ball.batRuns === 4
+                    ? 'kb-four-row'
+                    : '';
               return (
                 <li
                   key={ball.seq}
-                  className="kb-panel-enter px-[var(--kb-space-3)] sm:px-[var(--kb-space-4)] py-[var(--kb-space-3)] flex items-start gap-[var(--kb-space-3)]"
+                  className={`kb-panel-enter px-[var(--kb-space-3)] sm:px-[var(--kb-space-4)] py-[var(--kb-space-3)] flex items-start gap-[var(--kb-space-3)] ${rowAccent}`}
                   style={{ borderColor: 'var(--kb-border)' }}
                 >
                   <span

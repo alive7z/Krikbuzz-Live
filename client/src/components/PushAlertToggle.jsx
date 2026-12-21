@@ -189,22 +189,16 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
         disabled={busy}
         aria-pressed={subscribed}
         aria-label={subscribed ? 'Turn off match push alerts' : 'Turn on match push alerts'}
-        className="kb-focusable inline-flex items-center gap-1 rounded-full px-2.5 text-xs font-semibold"
+        className="kb-focusable kb-icon-btn px-2 text-xs font-semibold"
         style={{
-          minHeight: '2.25rem',
-          border: subscribed
-            ? '1px solid transparent'
-            : '1px solid var(--kb-border-strong)',
           backgroundImage: subscribed ? 'var(--kb-accent-gradient)' : 'none',
-          backgroundColor: subscribed ? 'transparent' : 'var(--kb-bg-elevated)',
           color: permission === 'denied' ? 'var(--kb-text-muted)' : 'var(--kb-text)',
           cursor: busy ? 'wait' : 'pointer',
-          transition: 'all var(--kb-transition-fast)',
         }}
         title={hint || (iosNeedsInstall ? 'Add to Home Screen for iOS alerts' : 'Wicket & milestone alerts')}
       >
         <BellIcon active={subscribed} />
-        <span className="hidden sm:inline">{label}</span>
+        <span className="hidden md:inline">{label}</span>
       </button>
 
       {hint && (

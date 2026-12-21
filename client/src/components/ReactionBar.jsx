@@ -312,18 +312,18 @@ export default function ReactionBar({
                 aria-label={item.ariaLabel}
                 onClick={() => handleReact(item.key)}
                 disabled={cooldownSeconds > 0}
-                className={`kb-focusable inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3.5 text-sm font-bold ${
+                className={`kb-focusable inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-4 text-sm font-bold hover:brightness-110 ${
                   isPopping ? 'kb-reaction-pop' : ''
                 }`}
                 style={{
-                  minHeight: '2.75rem',
+                  minHeight: '2.5rem',
                   backgroundImage: item.isGradient ? item.surface : 'none',
                   backgroundColor: item.isGradient ? 'transparent' : item.surface,
                   border: `1px solid ${item.border}`,
                   color: item.color,
                   cursor: cooldownSeconds > 0 ? 'not-allowed' : 'pointer',
                   opacity: cooldownSeconds > 0 ? 0.65 : 1,
-                  transition: 'transform var(--kb-transition-fast), opacity var(--kb-transition-fast)',
+                  transition: 'transform var(--kb-transition-fast), opacity var(--kb-transition-fast), filter var(--kb-transition-fast)',
                 }}
               >
                 <span aria-hidden="true">{item.glyph}</span>
