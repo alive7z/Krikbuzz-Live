@@ -12,6 +12,7 @@ import { createPredictionsRouter } from './routes/predictions.js';
 import { createPushRouter } from './routes/push.js';
 import { createReactionsRouter } from './routes/reactions.js';
 import { createSimulateRouter } from './routes/simulate.js';
+import { createStatusRouter } from './routes/status.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 
@@ -29,6 +30,9 @@ export function createApp({
   pubsub = null,
   leader = null,
   publishEvent = null,
+  redisClient = null,
+  instanceId = null,
+  statusEnv = null,
   chatRateLimitStore,
   askRateLimitStore,
   reactionRateLimitStore,
@@ -50,6 +54,9 @@ export function createApp({
   app.locals.pubsub = pubsub;
   app.locals.leader = leader;
   app.locals.publishEvent = publishEvent;
+  app.locals.redisClient = redisClient;
+  app.locals.instanceId = instanceId;
+  app.locals.statusEnv = statusEnv;
   app.locals.chatRateLimitStore = chatRateLimitStore ?? null;
   app.locals.askRateLimitStore = askRateLimitStore ?? null;
   app.locals.reactionRateLimitStore = reactionRateLimitStore ?? null;
@@ -78,6 +85,7 @@ export function createApp({
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
   });
+  app.use('/api/status', createStatusRouter());
 
   app.use(
     '/api/live-scores',

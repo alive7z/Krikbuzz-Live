@@ -281,6 +281,8 @@ async function start() {
       pubsub,
       leader,
       publishEvent,
+      redisClient,
+      instanceId,
       chatRateLimitStore: distributedRateStore ?? undefined,
       askRateLimitStore: distributedRateStore ?? undefined,
       reactionRateLimitStore: distributedRateStore ?? undefined,

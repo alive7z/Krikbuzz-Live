@@ -389,6 +389,7 @@ export function createSimulator({
       overLocks: { ...overLocks },
       needsResync,
       running,
+      ballIntervalRangeMs: { minMs: minDelayMs, maxMs: maxDelayMs },
     };
   }
 
