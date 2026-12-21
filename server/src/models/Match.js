@@ -30,6 +30,8 @@ const matchSchema = new mongoose.Schema(
     lockedAt: { type: Date, default: null },
     // Maps "${innings}_${over}" -> epoch ms when that over was first locked
     overLocks: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Latest completed innings summary (saved on innings end)
+    lastSummary: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   {
     timestamps: true,
