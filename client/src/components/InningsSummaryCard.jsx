@@ -1,15 +1,19 @@
-export default function InningsSummaryCard({ summary }) {
+export default function InningsSummaryCard({ summary, currentCycle = null }) {
   if (!summary || !Array.isArray(summary.highlights) || summary.highlights.length === 0) {
     return null;
   }
 
   const inningsLabel = summary.innings === 2 ? '2nd Innings' : '1st Innings';
+  const isPreviousMatch =
+    typeof currentCycle === 'number' &&
+    typeof summary.cycle === 'number' &&
+    summary.cycle < currentCycle;
   const score = summary.score;
 
   return (
     <section
       className="kb-surface-card kb-panel-enter p-[var(--kb-space-4)] sm:p-[var(--kb-space-5)] space-y-[var(--kb-space-3)]"
-      aria-label={`${inningsLabel} summary`}
+      aria-label={isPreviousMatch ? `Previous match ${inningsLabel} summary` : `${inningsLabel} summary`}
       style={{
         background:
           'radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.16), transparent 55%), var(--kb-card)',
@@ -17,15 +21,21 @@ export default function InningsSummaryCard({ summary }) {
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
-        <span
-          className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
-          style={{
-            backgroundImage: 'var(--kb-accent-gradient)',
-            color: 'var(--kb-text)',
-          }}
-        >
-          {inningsLabel} Summary
-        </span>
+        <div className="flex flex-wrap items-center gap-[var(--kb-space-2)]">
+          <span
+            className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
+            style={{
+              backgroundImage: 'var(--kb-accent-gradient)',
+              color: 'var(--kb-text)',
+            }}
+          >
+            {inningsLabel} Summary
+          </span>
+
+          {isPreviousMatch && (
+            <span className="kb-status-pill">Previous match</span>
+          )}
+        </div>
 
         {score && (
           <span
