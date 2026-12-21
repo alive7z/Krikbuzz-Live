@@ -132,6 +132,7 @@ export default function Match({
 
   const [match, setMatch] = useState(null);
   const [selectedExternalMatch, setSelectedExternalMatch] = useState(null);
+  const viewingRealRef = useRef(false);
   const [scorecard, setScorecard] = useState(null);
   const [otherMatches, setOtherMatches] = useState({ matches: [], updatedAt: null });
   const [loadingOtherMatches, setLoadingOtherMatches] = useState(true);
@@ -241,35 +242,44 @@ export default function Match({
   const handleSelectOtherMatch = useCallback(
     (selected) => {
       if (!selected) return;
-      if (match?.externalId && selected.id === match.externalId) {
-        setSelectedExternalMatch(null);
-      } else {
-        setSelectedExternalMatch(selected);
-      }
-      // Wipe match-specific UI state cleanly so zero bleed-over occurs between matches.
-      setBalls([]);
+      viewingRealRef.current = true;
+      setSelectedExternalMatch(selected);
       setScorecard(null);
       setAnnouncement('');
     },
-    [match?.externalId]
+    []
   );
+
+  const handleBackToDemo = useCallback(() => {
+    viewingRealRef.current = false;
+    setSelectedExternalMatch(null);
+    setScorecard(null);
+    setAnnouncement('');
+  }, []);
+
+  useEffect(() => {
+    viewingRealRef.current = Boolean(selectedExternalMatch);
+  }, [selectedExternalMatch]);
 
   const fetchScorecard = useCallback(async () => {
     if (!activeMatchId) return;
+    const reqExternalId = selectedExternalMatch?.id ?? null;
     try {
-      const qs = displayedExternalId
-        ? `?externalId=${encodeURIComponent(displayedExternalId)}`
+      const qs = reqExternalId
+        ? `?externalId=${encodeURIComponent(reqExternalId)}`
         : '';
       const res = await fetch(
         `/api/matches/${encodeURIComponent(activeMatchId)}/scorecard${qs}`
       );
       if (!res.ok) return;
       const data = await res.json();
+      // Ignore stale response if user switched views mid-request.
+      if (Boolean(reqExternalId) !== viewingRealRef.current) return;
       setScorecard(data);
     } catch {
       // Non-fatal: scorecard refreshes again on next ball or reconnect.
     }
-  }, [activeMatchId, displayedExternalId]);
+  }, [activeMatchId, selectedExternalMatch?.id]);
 
   const fetchOtherMatches = useCallback(async () => {
     try {
@@ -413,14 +423,16 @@ export default function Match({
                 }
               : prev
           );
-          fetchScorecard();
+          if (!viewingRealRef.current) {
+            fetchScorecard();
 
-          if (msg.wicket) {
-            const playerOut = msg.wicket.playerOut || msg.batter;
-            const kind = msg.wicket.kind ? msg.wicket.kind.replace('_', ' ') : 'out';
-            setAnnouncement(
-              `Wicket! ${playerOut} out, ${kind}. Score ${msg.score.runs} for ${msg.score.wickets}.`
-            );
+            if (msg.wicket) {
+              const playerOut = msg.wicket.playerOut || msg.batter;
+              const kind = msg.wicket.kind ? msg.wicket.kind.replace('_', ' ') : 'out';
+              setAnnouncement(
+                `Wicket! ${playerOut} out, ${kind}. Score ${msg.score.runs} for ${msg.score.wickets}.`
+              );
+            }
           }
         }
         return;
@@ -449,7 +461,7 @@ export default function Match({
             : prev
         );
 
-        if (phaseChanged) {
+        if (phaseChanged && !viewingRealRef.current) {
           fetchMatch();
           fetchScorecard();
         }
@@ -457,7 +469,11 @@ export default function Match({
       }
 
       if (msg.type === 'over_complete') {
-        if (typeof msg.over === 'number' && typeof msg.actualRuns === 'number') {
+        if (
+          !viewingRealRef.current &&
+          typeof msg.over === 'number' &&
+          typeof msg.actualRuns === 'number'
+        ) {
           setAnnouncement(
             `End of over ${msg.over}: ${msg.actualRuns} run${msg.actualRuns === 1 ? '' : 's'}.`
           );
@@ -487,6 +503,11 @@ export default function Match({
         setMatch((prev) =>
           prev ? { ...prev, lastSummary: msg.summary } : prev
         );
+        return;
+      }
+
+      if (msg.type === 'external_matches_update') {
+        fetchOtherMatches();
         return;
       }
 
@@ -544,6 +565,31 @@ export default function Match({
 
   function renderSidePanel(tabId) {
     if (tabId === 'predict') {
+      if (selectedExternalMatch) {
+        return (
+          <div className="kb-surface-card p-[var(--kb-space-6)] text-center space-y-[var(--kb-space-3)]">
+            <h2
+              className="text-lg font-bold tracking-tight"
+              style={{ color: 'var(--kb-text)' }}
+            >
+              Demo Live predictions
+            </h2>
+            <p
+              className="text-sm"
+              style={{ color: 'var(--kb-text-secondary)' }}
+            >
+              Next-over predictions run on the live simulated match. Switch back to make a pick.
+            </p>
+            <button
+              type="button"
+              onClick={handleBackToDemo}
+              className="kb-btn-primary"
+            >
+              Back to Demo Live
+            </button>
+          </div>
+        );
+      }
       return (
         <Predict
           match={match}
@@ -759,8 +805,9 @@ export default function Match({
           matches={otherMatches.matches}
           updatedAt={otherMatches.updatedAt}
           loading={loadingOtherMatches}
-          selectedExternalId={displayedExternalId}
+          selectedExternalId={selectedExternalMatch?.id ?? null}
           onSelectMatch={handleSelectOtherMatch}
+          onBackToDemo={handleBackToDemo}
         />
 
         <div ref={scoreStageRef}>

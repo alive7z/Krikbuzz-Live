@@ -215,6 +215,18 @@ export default function Scoreboard({
             <span className="kb-status-pill">FINAL</span>
           ) : matchUpcoming ? (
             <span className="kb-status-pill">UPCOMING</span>
+          ) : matchLive && !isRealData ? (
+            <>
+              <span className="kb-live-badge">
+                <span
+                  className="inline-block w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--kb-text)' }}
+                  aria-hidden="true"
+                />
+                DEMO LIVE
+              </span>
+              <span className="kb-status-pill">Simulated</span>
+            </>
           ) : matchLive ? (
             <span className="kb-live-badge">
               <span
@@ -271,8 +283,9 @@ export default function Scoreboard({
             </p>
           )}
           <div
-            className="kb-score-number mt-[var(--kb-space-1)]"
-            style={{ color: 'var(--kb-text)' }}
+            key={match && !matchUpcoming ? `${score.runs}-${score.wickets}-${score.overs}` : 'empty'}
+            className={`kb-score-number mt-[var(--kb-space-1)] ${match && !matchUpcoming ? 'kb-score-pulse' : ''}`}
+            style={{ color: 'var(--kb-text)', transformOrigin: 'left center' }}
           >
             {match && !matchUpcoming ? `${score.runs}/${score.wickets}` : '—'}
           </div>

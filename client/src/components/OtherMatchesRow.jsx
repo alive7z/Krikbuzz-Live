@@ -46,6 +46,7 @@ export default function OtherMatchesRow({
   loading = false,
   selectedExternalId = null,
   onSelectMatch = null,
+  onBackToDemo = null,
 }) {
   const [selectedMatch, setSelectedMatch] = useState(null);
   const updatedLabel = formatUpdatedAgo(updatedAt);
@@ -63,15 +64,31 @@ export default function OtherMatchesRow({
   return (
     <section
       className="space-y-[var(--kb-space-2)]"
-      aria-label="Other matches"
+      aria-label="Real Matches"
     >
-      <div className="flex items-center justify-between gap-[var(--kb-space-2)] px-1">
-        <h2
-          className="text-xs font-bold uppercase tracking-wider"
-          style={{ color: 'var(--kb-text-secondary)' }}
-        >
-          Other matches
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)] px-1">
+        <div className="flex items-center gap-[var(--kb-space-2)]">
+          <h2
+            className="text-xs font-bold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-secondary)' }}
+          >
+            Real Matches
+          </h2>
+          {selectedExternalId && onBackToDemo && (
+            <button
+              type="button"
+              onClick={onBackToDemo}
+              className="kb-btn-secondary kb-focusable"
+              style={{
+                padding: '0.2rem 0.65rem',
+                fontSize: '0.75rem',
+                minHeight: '1.75rem',
+              }}
+            >
+              Back to Demo Live
+            </button>
+          )}
+        </div>
         {updatedLabel && (
           <span
             className="text-[11px] font-medium"
