@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BallFeed from '../components/BallFeed.jsx';
+import Leaderboard from '../components/Leaderboard.jsx';
+import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import { getCurrentOverBalls, mergeBalls } from '../utils/matchState.js';
@@ -152,8 +154,6 @@ export default function Match({
   authLoading,
   onOpenAuth,
   onLogout,
-  predictSlot = null,
-  leadersSlot = null,
 }) {
   const desktopTabRefs = useRef([]);
   const mobileTabRefs = useRef([]);
@@ -167,6 +167,7 @@ export default function Match({
 
   const [balls, setBalls] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [myPredictions, setMyPredictions] = useState([]);
   const [announcement, setAnnouncement] = useState('');
 
@@ -210,6 +211,8 @@ export default function Match({
       }
     } catch {
       // Non-fatal: leaderboard updates again on over completion or reconnect.
+    } finally {
+      setLoadingLeaderboard(false);
     }
   }, []);
 
@@ -370,53 +373,34 @@ export default function Match({
     }
 
     if (currentTab.id === 'predict') {
-      if (!user) {
-        return <LoginPromptCard label="Predict" onOpenAuth={onOpenAuth} />;
-      }
-      if (typeof predictSlot === 'function') {
-        return predictSlot({
-          match,
-          token,
-          user,
-          myPredictions,
-          onPredicted: fetchMyPredictions,
-        });
-      }
       return (
-        <div
-          className="kb-surface-card p-[var(--kb-space-8)] text-center"
-          style={{ minHeight: '14rem' }}
-        >
-          <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
-            Next over predictions
-          </h2>
-          <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
-            {match?.nextPredictOver
-              ? `Over ${match.nextPredictOver} is ready to predict.`
-              : 'Waiting for the next over to open.'}
-          </p>
-        </div>
+        <Predict
+          match={match}
+          user={user}
+          token={token}
+          myPredictions={myPredictions}
+          onOpenAuth={onOpenAuth}
+          onPredictionCreated={(created) =>
+            setMyPredictions((prev) =>
+              prev.some((p) => p.id === created.id) ? prev : [created, ...prev]
+            )
+          }
+          onUnauthorized={onLogout}
+          onConflict={() => {
+            fetchMatch();
+            fetchMyPredictions();
+          }}
+        />
       );
     }
 
     if (currentTab.id === 'leaders') {
-      if (typeof leadersSlot === 'function') {
-        return leadersSlot({ leaderboard, user, onRefresh: fetchLeaderboard });
-      }
       return (
-        <div
-          className="kb-surface-card p-[var(--kb-space-8)] text-center"
-          style={{ minHeight: '14rem' }}
-        >
-          <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
-            Leaderboard
-          </h2>
-          <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
-            {leaderboard.length > 0
-              ? `${leaderboard.length} fan${leaderboard.length === 1 ? '' : 's'} ranked.`
-              : 'No leaderboard standings yet. Points appear after overs are scored.'}
-          </p>
-        </div>
+        <Leaderboard
+          leaderboard={leaderboard}
+          user={user}
+          loading={loadingLeaderboard}
+        />
       );
     }
 
