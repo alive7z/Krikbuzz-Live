@@ -1,14 +1,46 @@
+import { useState } from 'react';
+import { useAuth } from './hooks/useAuth.js';
+import Login from './pages/Login.jsx';
+import Match from './pages/Match.jsx';
+
 export default function App() {
+  const { user, loading, login, signup, logout } = useAuth();
+  const [view, setView] = useState('match'); // 'match' | 'login' | 'signup'
+  const [activeTab, setActiveTab] = useState('live');
+
+  function handleOpenAuth(mode = 'login') {
+    setView(mode === 'signup' ? 'signup' : 'login');
+  }
+
+  async function handleLogin(credentials) {
+    await login(credentials);
+    setView('match');
+  }
+
+  async function handleSignup(details) {
+    await signup(details);
+    setView('match');
+  }
+
+  if (view === 'login' || view === 'signup') {
+    return (
+      <Login
+        initialMode={view}
+        onLogin={handleLogin}
+        onSignup={handleSignup}
+        onCancel={() => setView('match')}
+      />
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 text-center shadow-lg">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-          Krikbuzz Live
-        </h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Project skeleton ready.
-        </p>
-      </div>
-    </main>
+    <Match
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      user={user}
+      authLoading={loading}
+      onOpenAuth={handleOpenAuth}
+      onLogout={logout}
+    />
   );
 }
