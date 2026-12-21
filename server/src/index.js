@@ -39,8 +39,8 @@ function getBallIntervalRange() {
     }
   }
 
-  // Default 7–8s simulated live pace (keeps 6-ball AI commentary ~45s apart).
-  return { intervalMinMs: 7000, intervalMaxMs: 8000 };
+  // Default 8–15s simulated live pace (keeps 6-ball AI commentary ~60–90s apart).
+  return { intervalMinMs: 8000, intervalMaxMs: 15000 };
 }
 
 async function start() {
