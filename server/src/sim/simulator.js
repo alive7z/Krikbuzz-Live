@@ -176,6 +176,7 @@ export function createSimulator({
   }
 
   return {
+    matchId,
     init,
     bowlOnce,
     start,
