@@ -82,7 +82,8 @@ export function generateNextBallEvent(state, rng = Math.random) {
   const roll = rng();
 
   // Keep extraType and wicket mutually exclusive on every generated event.
-  if (roll < 0.05) {
+  // Tuned for realistic T20 pace: ~8.3-8.5 runs/over and ~6-7 wickets/innings.
+  if (roll < 0.052) {
     const kind = pickFrom(WICKET_KINDS, rng());
     let playerOut = battingSquad[state.strikerIdx];
     let batRuns = 0;
@@ -91,7 +92,7 @@ export function generateNextBallEvent(state, rng = Math.random) {
       if (rng() < 0.35) {
         playerOut = battingSquad[state.nonStrikerIdx];
       }
-      if (rng() < 0.35) {
+      if (rng() < 0.25) {
         batRuns = 1;
       }
     }
@@ -104,8 +105,8 @@ export function generateNextBallEvent(state, rng = Math.random) {
     };
   }
 
-  if (roll < 0.09) {
-    const wideExtras = pickFrom([0, 0, 0, 0, 1, 2, 4], rng());
+  if (roll < 0.08) {
+    const wideExtras = pickFrom([0, 0, 0, 0, 0, 0, 1], rng());
     return {
       extraType: 'wide',
       batRuns: 0,
@@ -114,8 +115,8 @@ export function generateNextBallEvent(state, rng = Math.random) {
     };
   }
 
-  if (roll < 0.11) {
-    const nbRuns = pickFrom([0, 1, 1, 2, 4, 6], rng());
+  if (roll < 0.09) {
+    const nbRuns = pickFrom([0, 0, 1, 1, 2, 4], rng());
     return {
       extraType: 'noball',
       batRuns: nbRuns,
@@ -124,9 +125,9 @@ export function generateNextBallEvent(state, rng = Math.random) {
     };
   }
 
-  if (roll < 0.15) {
+  if (roll < 0.115) {
     const extraType = rng() < 0.45 ? 'bye' : 'legbye';
-    const runningExtras = pickFrom([1, 1, 1, 2, 3, 4], rng());
+    const runningExtras = pickFrom([1, 1, 1, 1, 2], rng());
     return {
       extraType,
       batRuns: 0,
@@ -135,7 +136,10 @@ export function generateNextBallEvent(state, rng = Math.random) {
     };
   }
 
-  const batRuns = pickFrom([0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 4, 4, 6], rng());
+  const batRuns = pickFrom(
+    [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 4, 4, 6],
+    rng()
+  );
   return {
     extraType: null,
     batRuns,
