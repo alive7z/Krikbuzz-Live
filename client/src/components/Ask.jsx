@@ -299,15 +299,13 @@ export default function Ask({
     );
   }
 
-  const isPreviewMode = !token;
-
   const renderedMicSlot =
     micSlot ??
     (SpeechRecognitionCtor ? (
       <button
         type="button"
         onClick={handleMicToggle}
-        disabled={isPreviewMode || (asking && !isListening)}
+        disabled={asking && !isListening}
         aria-label={isListening ? 'Stop listening' : 'Ask by voice'}
         aria-pressed={isListening}
         className={`kb-focusable inline-flex items-center justify-center shrink-0 rounded-full ${
@@ -322,8 +320,8 @@ export default function Ask({
           backgroundImage: isListening ? 'var(--kb-accent-gradient)' : 'none',
           backgroundColor: isListening ? 'transparent' : 'var(--kb-bg-elevated)',
           color: 'var(--kb-text)',
-          cursor: isPreviewMode || (asking && !isListening) ? 'not-allowed' : 'pointer',
-          opacity: isPreviewMode || (asking && !isListening) ? 0.5 : 1,
+          cursor: asking && !isListening ? 'not-allowed' : 'pointer',
+          opacity: asking && !isListening ? 0.5 : 1,
           transition: 'all var(--kb-transition-fast)',
         }}
       >
@@ -345,23 +343,6 @@ export default function Ask({
         </p>
       </div>
 
-      {isPreviewMode && (
-        <div
-          className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]"
-          role="status"
-        >
-          <span>Preview mode has no server token. Log in to ask live stats.</span>
-          <button
-            type="button"
-            onClick={() => onOpenAuth?.('login')}
-            className="kb-btn-secondary"
-            style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
-          >
-            Log in
-          </button>
-        </div>
-      )}
-
       {/* Quick-tap sample chips */}
       <div
         className="flex flex-wrap gap-[var(--kb-space-2)]"
@@ -372,7 +353,7 @@ export default function Ask({
           <button
             key={chip}
             type="button"
-            disabled={asking || isPreviewMode}
+            disabled={asking}
             onClick={() => {
               if (isListening) abortRecognition();
               submitQuestion(chip);
@@ -404,7 +385,7 @@ export default function Ask({
               if (voiceHint) setVoiceHint('');
             }}
             maxLength={MAX_QUESTION_LENGTH}
-            disabled={asking || isPreviewMode}
+            disabled={asking}
             placeholder="Ask about score, run rate, extras, or a player…"
             className="kb-input min-w-0 flex-1"
             autoComplete="off"
@@ -412,7 +393,7 @@ export default function Ask({
           {renderedMicSlot}
           <button
             type="submit"
-            disabled={asking || isPreviewMode || !question.trim()}
+            disabled={asking || !question.trim()}
             className="kb-btn-primary shrink-0"
             style={{ minHeight: '2.9rem', paddingInline: 'var(--kb-space-4)' }}
           >
