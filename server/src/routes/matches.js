@@ -75,6 +75,7 @@ function toPublicMatch(match) {
     lockedOver,
     nextPredictOver: getNextPredictOver(lockedOver),
     score: getScoreSummary(st),
+    lastSummary: match.lastSummary ?? null,
   };
 }
 
