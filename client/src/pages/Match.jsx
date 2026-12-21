@@ -12,6 +12,7 @@ import PushAlertToggle from '../components/PushAlertToggle.jsx';
 import ReactionBar from '../components/ReactionBar.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import TelemetryDrawer from '../components/TelemetryDrawer.jsx';
+import TeamFlag from '../components/TeamFlag.jsx';
 import WinProbBar from '../components/WinProbBar.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import {
@@ -1247,11 +1248,20 @@ export default function Match({
 
             {compactHeaderVisible && (
               <span
-                className="text-xs sm:text-sm font-bold tracking-tight truncate"
+                className="text-xs sm:text-sm font-bold tracking-tight truncate inline-flex items-center gap-1.5"
                 style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
                 aria-label={`Live score ${compactText}`}
               >
-                {compactText}
+                <TeamFlag team={displayedMatch.teams?.home} size="xs" />
+                <span>{displayedMatch.teams?.home?.shortName ?? ''}</span>
+                <span style={{ color: 'var(--kb-text-muted)' }}>v</span>
+                <TeamFlag team={displayedMatch.teams?.away} size="xs" />
+                <span>{displayedMatch.teams?.away?.shortName ?? ''}</span>
+                <span>
+                  {displayedMatch.status === 'upcoming'
+                    ? 'UPCOMING'
+                    : `${compactScore.runs}/${compactScore.wickets} (${compactScore.overs}) RR ${Number(compactScore.runRate ?? 0).toFixed(2)}`}
+                </span>
               </span>
             )}
           </div>
