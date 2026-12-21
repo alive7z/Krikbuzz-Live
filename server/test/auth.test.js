@@ -1,17 +1,15 @@
-import { after, before, beforeEach, describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { User } from '../src/models/User.js';
 import { createLoginRateLimiter } from '../src/middleware/rateLimit.js';
+import { startInMemoryMongo, stopInMemoryMongo } from './helpers/mongo.js';
 
 const TEST_JWT_SECRET = 'test-jwt-secret-for-auth-tests';
-const TEST_MONGODB_URI =
-  process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/krikbuzz_live_test';
 
+let mongoServer;
 let app;
 let limiter;
 
@@ -26,34 +24,33 @@ describe('Login rate limiter (unit)', () => {
 
     for (let i = 0; i < 9; i++) {
       rl.recordFailure('1.2.3.4', 'fan@example.com');
-      assert.equal(rl.isBlocked('1.2.3.4', 'fan@example.com'), false);
+      expect(rl.isBlocked('1.2.3.4', 'fan@example.com')).toBe(false);
     }
 
     rl.recordFailure('1.2.3.4', 'fan@example.com');
-    assert.equal(rl.isBlocked('1.2.3.4', 'fan@example.com'), true);
+    expect(rl.isBlocked('1.2.3.4', 'fan@example.com')).toBe(true);
 
     // Different email or different IP is independent
-    assert.equal(rl.isBlocked('1.2.3.4', 'other@example.com'), false);
-    assert.equal(rl.isBlocked('5.6.7.8', 'fan@example.com'), false);
+    expect(rl.isBlocked('1.2.3.4', 'other@example.com')).toBe(false);
+    expect(rl.isBlocked('5.6.7.8', 'fan@example.com')).toBe(false);
 
     // Case-insensitive & trimmed email match
-    assert.equal(rl.isBlocked('1.2.3.4', '  FAN@EXAMPLE.COM  '), true);
+    expect(rl.isBlocked('1.2.3.4', '  FAN@EXAMPLE.COM  ')).toBe(true);
 
     // After 15 minutes + 1ms, the window clears
     clock += 15 * 60 * 1000 + 1;
-    assert.equal(rl.isBlocked('1.2.3.4', 'fan@example.com'), false);
+    expect(rl.isBlocked('1.2.3.4', 'fan@example.com')).toBe(false);
   });
 });
 
 describe('Auth API (/api/auth)', () => {
-  before(async () => {
-    await mongoose.connect(TEST_MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
+  beforeAll(async () => {
+    mongoServer = await startInMemoryMongo();
     await User.init();
   });
 
-  after(async () => {
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+  afterAll(async () => {
+    await stopInMemoryMongo(mongoServer);
   });
 
   beforeEach(async () => {
@@ -63,36 +60,36 @@ describe('Auth API (/api/auth)', () => {
   });
 
   it('sets Express trust proxy to 1', () => {
-    assert.equal(app.get('trust proxy'), 1);
+    expect(app.get('trust proxy')).toBe(1);
   });
 
   describe('POST /api/auth/signup', () => {
-    it('creates a fan user, hashes password with bcrypt, and returns 201 {token, user}', async () => {
+    it('creates a fan user, hashes password with bcrypt, ignores role:"admin", and returns 201 {token, user}', async () => {
       const res = await request(app).post('/api/auth/signup').send({
         email: '  Fan@Example.COM ',
         password: 'strongpassword',
         name: '  A. Rao  ',
-        role: 'admin', // Must be ignored
+        role: 'admin',
       });
 
-      assert.equal(res.status, 201);
-      assert.equal(typeof res.body.token, 'string');
-      assert.deepEqual(Object.keys(res.body.user).sort(), ['email', 'id', 'name', 'role']);
-      assert.equal(res.body.user.email, 'fan@example.com');
-      assert.equal(res.body.user.name, 'A. Rao');
-      assert.equal(res.body.user.role, 'fan');
-      assert.equal('passwordHash' in res.body.user, false);
+      expect(res.status).toBe(201);
+      expect(typeof res.body.token).toBe('string');
+      expect(Object.keys(res.body.user).sort()).toEqual(['email', 'id', 'name', 'role']);
+      expect(res.body.user.email).toBe('fan@example.com');
+      expect(res.body.user.name).toBe('A. Rao');
+      expect(res.body.user.role).toBe('fan');
+      expect('passwordHash' in res.body.user).toBe(false);
 
       // Verify JWT claims & 7-day expiry
       const payload = jwt.verify(res.body.token, TEST_JWT_SECRET);
-      assert.equal(payload.id, res.body.user.id);
-      assert.equal(payload.role, 'fan');
-      assert.equal(payload.exp - payload.iat, 7 * 24 * 60 * 60);
+      expect(payload.id).toBe(res.body.user.id);
+      expect(payload.role).toBe('fan');
+      expect(payload.exp - payload.iat).toBe(7 * 24 * 60 * 60);
 
       // Verify password is stored hashed in MongoDB
       const dbUser = await User.findById(res.body.user.id);
-      assert.notEqual(dbUser.passwordHash, 'strongpassword');
-      assert.equal(await bcrypt.compare('strongpassword', dbUser.passwordHash), true);
+      expect(dbUser.passwordHash).not.toBe('strongpassword');
+      expect(await bcrypt.compare('strongpassword', dbUser.passwordHash)).toBe(true);
     });
 
     it('returns 409 when email is already taken (case-insensitive)', async () => {
@@ -101,15 +98,38 @@ describe('Auth API (/api/auth)', () => {
         password: 'password123',
         name: 'First',
       });
-      assert.equal(first.status, 201);
+      expect(first.status).toBe(201);
 
       const second = await request(app).post('/api/auth/signup').send({
         email: '  DUP@Example.com ',
         password: 'password456',
         name: 'Second',
       });
-      assert.equal(second.status, 409);
-      assert.equal(typeof second.body.error, 'string');
+      expect(second.status).toBe(409);
+      expect(typeof second.body.error).toBe('string');
+    });
+
+    it('returns 400 on missing fields', async () => {
+      const missingAll = await request(app).post('/api/auth/signup').send({});
+      expect(missingAll.status).toBe(400);
+
+      const missingEmail = await request(app).post('/api/auth/signup').send({
+        password: 'password123',
+        name: 'Fan',
+      });
+      expect(missingEmail.status).toBe(400);
+
+      const missingPassword = await request(app).post('/api/auth/signup').send({
+        email: 'ok@example.com',
+        name: 'Fan',
+      });
+      expect(missingPassword.status).toBe(400);
+
+      const missingName = await request(app).post('/api/auth/signup').send({
+        email: 'ok@example.com',
+        password: 'password123',
+      });
+      expect(missingName.status).toBe(400);
     });
 
     it('returns 400 on invalid email, short password, or bad name length', async () => {
@@ -118,28 +138,28 @@ describe('Auth API (/api/auth)', () => {
         password: 'password123',
         name: 'Fan',
       });
-      assert.equal(badEmail.status, 400);
+      expect(badEmail.status).toBe(400);
 
       const shortPassword = await request(app).post('/api/auth/signup').send({
         email: 'ok@example.com',
         password: '12345',
         name: 'Fan',
       });
-      assert.equal(shortPassword.status, 400);
+      expect(shortPassword.status).toBe(400);
 
       const emptyName = await request(app).post('/api/auth/signup').send({
         email: 'ok@example.com',
         password: 'password123',
         name: '   ',
       });
-      assert.equal(emptyName.status, 400);
+      expect(emptyName.status).toBe(400);
 
       const longName = await request(app).post('/api/auth/signup').send({
         email: 'ok@example.com',
         password: 'password123',
         name: 'x'.repeat(41),
       });
-      assert.equal(longName.status, 400);
+      expect(longName.status).toBe(400);
     });
   });
 
@@ -158,18 +178,30 @@ describe('Auth API (/api/auth)', () => {
         password: 'secretpassword',
       });
 
-      assert.equal(res.status, 200);
-      assert.equal(typeof res.body.token, 'string');
-      assert.deepEqual(Object.keys(res.body.user).sort(), ['email', 'id', 'name', 'role']);
-      assert.equal(res.body.user.email, 'player@example.com');
-      assert.equal(res.body.user.name, 'K. Singh');
-      assert.equal(res.body.user.role, 'fan');
-      assert.equal('passwordHash' in res.body.user, false);
+      expect(res.status).toBe(200);
+      expect(typeof res.body.token).toBe('string');
+      expect(Object.keys(res.body.user).sort()).toEqual(['email', 'id', 'name', 'role']);
+      expect(res.body.user.email).toBe('player@example.com');
+      expect(res.body.user.name).toBe('K. Singh');
+      expect(res.body.user.role).toBe('fan');
+      expect('passwordHash' in res.body.user).toBe(false);
 
       const payload = jwt.verify(res.body.token, TEST_JWT_SECRET);
-      assert.equal(payload.id, res.body.user.id);
-      assert.equal(payload.role, 'fan');
-      assert.equal(payload.exp - payload.iat, 7 * 24 * 60 * 60);
+      expect(payload.id).toBe(res.body.user.id);
+      expect(payload.role).toBe('fan');
+      expect(payload.exp - payload.iat).toBe(7 * 24 * 60 * 60);
+    });
+
+    it('returns 400 when email or password is missing', async () => {
+      const missingEmail = await request(app).post('/api/auth/login').send({
+        password: 'secretpassword',
+      });
+      expect(missingEmail.status).toBe(400);
+
+      const missingPassword = await request(app).post('/api/auth/login').send({
+        email: 'player@example.com',
+      });
+      expect(missingPassword.status).toBe(400);
     });
 
     it('returns 401 with the exact same message for wrong email and wrong password', async () => {
@@ -182,9 +214,9 @@ describe('Auth API (/api/auth)', () => {
         password: 'wrongpassword',
       });
 
-      assert.equal(wrongEmail.status, 401);
-      assert.equal(wrongPassword.status, 401);
-      assert.equal(wrongEmail.body.error, wrongPassword.body.error);
+      expect(wrongEmail.status).toBe(401);
+      expect(wrongPassword.status).toBe(401);
+      expect(wrongEmail.body.error).toBe(wrongPassword.body.error);
     });
 
     it('does not count successful logins toward the failed login limit', async () => {
@@ -196,7 +228,7 @@ describe('Auth API (/api/auth)', () => {
             email: 'player@example.com',
             password: 'secretpassword',
           });
-        assert.equal(res.status, 200);
+        expect(res.status).toBe(200);
       }
     });
 
@@ -209,7 +241,7 @@ describe('Auth API (/api/auth)', () => {
             email: 'player@example.com',
             password: 'wrongpassword',
           });
-        assert.equal(res.status, 401);
+        expect(res.status).toBe(401);
       }
 
       // 11th attempt from same IP + email is blocked with 429
@@ -220,7 +252,7 @@ describe('Auth API (/api/auth)', () => {
           email: 'player@example.com',
           password: 'secretpassword',
         });
-      assert.equal(blocked.status, 429);
+      expect(blocked.status).toBe(429);
 
       // Same email from a different IP (behind proxy) still works
       const otherIp = await request(app)
@@ -230,7 +262,7 @@ describe('Auth API (/api/auth)', () => {
           email: 'player@example.com',
           password: 'secretpassword',
         });
-      assert.equal(otherIp.status, 200);
+      expect(otherIp.status).toBe(200);
 
       // Same IP with a different email still works
       const otherEmail = await request(app)
@@ -240,7 +272,7 @@ describe('Auth API (/api/auth)', () => {
           email: 'different@example.com',
           password: 'wrongpassword',
         });
-      assert.equal(otherEmail.status, 401);
+      expect(otherEmail.status).toBe(401);
     });
   });
 });
