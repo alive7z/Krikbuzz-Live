@@ -30,6 +30,7 @@ async function start() {
         intervalMs: getBallIntervalMs(),
       });
       await simulator.init();
+      app.locals.simulator = simulator;
       simulator.start();
       console.log(`Simulator started (interval=${getBallIntervalMs()}ms)`);
     }
