@@ -1,10 +1,9 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import request from 'supertest';
 import express from 'express';
+import request from 'supertest';
 import app from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { errorHandler } from '../src/middleware/errors.js';
@@ -15,18 +14,18 @@ const serverDir = path.resolve(__dirname, '..');
 describe('GET /api/health', () => {
   it('returns exactly {"status":"ok"} with status 200', async () => {
     const res = await request(app).get('/api/health');
-    assert.equal(res.status, 200);
-    assert.deepEqual(res.body, { status: 'ok' });
-    assert.equal(res.text, '{"status":"ok"}');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.text).toBe('{"status":"ok"}');
   });
 });
 
 describe('Error handling', () => {
   it('returns 404 {"error":"Not found"} for unknown routes', async () => {
     const res = await request(app).get('/api/does-not-exist');
-    assert.equal(res.status, 404);
-    assert.deepEqual(res.body, { error: 'Not found' });
-    assert.equal('stack' in res.body, false);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Not found' });
+    expect('stack' in res.body).toBe(false);
   });
 
   it('returns 400 {"error":"Invalid JSON"} for malformed JSON body', async () => {
@@ -34,9 +33,9 @@ describe('Error handling', () => {
       .post('/api/health')
       .set('Content-Type', 'application/json')
       .send('{bad json');
-    assert.equal(res.status, 400);
-    assert.deepEqual(res.body, { error: 'Invalid JSON' });
-    assert.equal('stack' in res.body, false);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Invalid JSON' });
+    expect('stack' in res.body).toBe(false);
   });
 
   it('returns 500 {"error":"Internal server error"} without leaking a stack trace', async () => {
@@ -47,10 +46,10 @@ describe('Error handling', () => {
     testApp.use(errorHandler);
 
     const res = await request(testApp).get('/boom');
-    assert.equal(res.status, 500);
-    assert.deepEqual(res.body, { error: 'Internal server error' });
-    assert.equal(res.text.includes('sensitive db connection string'), false);
-    assert.equal(res.text.includes('stack'), false);
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'Internal server error' });
+    expect(res.text.includes('sensitive db connection string')).toBe(false);
+    expect(res.text.includes('stack')).toBe(false);
   });
 
   it('returns status and {"error":"message"} for 4xx errors without a stack trace', async () => {
@@ -63,25 +62,23 @@ describe('Error handling', () => {
     testApp.use(errorHandler);
 
     const res = await request(testApp).get('/bad');
-    assert.equal(res.status, 422);
-    assert.deepEqual(res.body, { error: 'Bad input' });
-    assert.equal('stack' in res.body, false);
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({ error: 'Bad input' });
+    expect('stack' in res.body).toBe(false);
   });
 });
 
 describe('Config validation', () => {
   it('throws a clear error when MONGODB_URI is missing', () => {
-    assert.throws(
-      () => loadConfig({ JWT_SECRET: 'secret' }),
+    expect(() => loadConfig({ JWT_SECRET: 'secret' })).toThrow(
       /Missing required environment variable\(s\): MONGODB_URI/
     );
   });
 
   it('throws a clear error when JWT_SECRET is missing', () => {
-    assert.throws(
-      () => loadConfig({ MONGODB_URI: 'mongodb://127.0.0.1:27017/test' }),
-      /Missing required environment variable\(s\): JWT_SECRET/
-    );
+    expect(() =>
+      loadConfig({ MONGODB_URI: 'mongodb://127.0.0.1:27017/test' })
+    ).toThrow(/Missing required environment variable\(s\): JWT_SECRET/);
   });
 
   it('loads all expected environment variables', () => {
@@ -92,7 +89,7 @@ describe('Config validation', () => {
       ADMIN_EMAIL: 'admin@example.com',
       ADMIN_PASSWORD: 'test-password',
     });
-    assert.deepEqual(cfg, {
+    expect(cfg).toEqual({
       port: 4000,
       mongodbUri: 'mongodb://127.0.0.1:27017/test',
       jwtSecret: 'test-secret',
@@ -107,7 +104,9 @@ describe('Config validation', () => {
       env: { ...process.env, MONGODB_URI: '', JWT_SECRET: '' },
       encoding: 'utf8',
     });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Missing required environment variable\(s\): MONGODB_URI, JWT_SECRET/);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(
+      /Missing required environment variable\(s\): MONGODB_URI, JWT_SECRET/
+    );
   });
 });
