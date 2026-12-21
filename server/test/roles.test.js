@@ -7,7 +7,11 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { User } from '../src/models/User.js';
+import { Match } from '../src/models/Match.js';
+import { Ball } from '../src/models/Ball.js';
 import { seedAdmin } from '../src/scripts/seedAdmin.js';
+import { seedMatch } from '../src/scripts/seedMatch.js';
+import { createSimulator } from '../src/sim/simulator.js';
 import { startInMemoryMongo, stopInMemoryMongo } from './helpers/mongo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,7 +41,7 @@ async function signupFan(email = 'fan@example.com') {
 describe('Roles and protected routes', () => {
   beforeAll(async () => {
     mongoServer = await startInMemoryMongo();
-    await User.init();
+    await Promise.all([User.init(), Match.init(), Ball.init()]);
   });
 
   afterAll(async () => {
@@ -45,8 +49,11 @@ describe('Roles and protected routes', () => {
   });
 
   beforeEach(async () => {
-    await User.deleteMany({});
-    app = createApp({ jwtSecret: TEST_JWT_SECRET });
+    await Promise.all([User.deleteMany({}), Match.deleteMany({}), Ball.deleteMany({})]);
+    await seedMatch();
+    const simulator = createSimulator({ matchId: 'demo' });
+    await simulator.init();
+    app = createApp({ jwtSecret: TEST_JWT_SECRET, simulator });
   });
 
   describe('GET /api/auth/me', () => {
@@ -154,7 +161,7 @@ describe('Roles and protected routes', () => {
       expect(typeof res.body.error).toBe('string');
     });
 
-    it('returns 501 {"error":"not built yet"} for an admin', async () => {
+    it('returns 201 with the bowled ball for an admin', async () => {
       await seedAdmin({
         adminEmail: 'boss@example.com',
         adminPassword: 'adminpassword123',
@@ -171,8 +178,10 @@ describe('Roles and protected routes', () => {
         .post('/api/matches/demo/simulate')
         .set('Authorization', `Bearer ${login.body.token}`);
 
-      expect(res.status).toBe(501);
-      expect(res.body).toEqual({ error: 'not built yet' });
+      expect(res.status).toBe(201);
+      expect(res.body.type).toBe('ball');
+      expect(res.body.seq).toBe(1);
+      expect(res.body.score).toBeDefined();
     });
   });
 
