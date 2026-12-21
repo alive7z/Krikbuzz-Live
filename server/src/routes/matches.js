@@ -1,10 +1,34 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
 import { Router } from 'express';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import { getScoreSummary } from '../domain/stats.js';
 
-const BALLS_LIMIT = 1000;
 const STRICT_NON_NEG_INT = /^\d+$/;
+
+function acceptsGzip(req) {
+  const header = String(req.headers['accept-encoding'] ?? '');
+  if (!/\bgzip\b/i.test(header)) return false;
+  if (/\bgzip\s*;\s*q\s*=\s*0(?:\.0+)?\b/i.test(header)) return false;
+  return true;
+}
+
+async function* streamBallsJson(cursor) {
+  try {
+    yield '{"balls":[';
+    let first = true;
+    for await (const doc of cursor) {
+      const chunk = JSON.stringify(toPublicBallMessage(doc));
+      yield first ? chunk : `,${chunk}`;
+      first = false;
+    }
+    yield ']}';
+  } finally {
+    await cursor.close().catch(() => {});
+  }
+}
 
 function parseSince(rawSince) {
   if (rawSince === undefined || rawSince === '') {
@@ -67,6 +91,7 @@ export function createMatchesRouter() {
   });
 
   router.get('/:id/balls', async (req, res, next) => {
+    let cursor = null;
     try {
       const matchId = req.params.id;
       const since = parseSince(req.query.since);
@@ -79,14 +104,32 @@ export function createMatchesRouter() {
         return res.status(404).json({ error: 'Match not found' });
       }
 
-      const docs = await Ball.find({ matchId, seq: { $gt: since } })
+      cursor = Ball.find({ matchId, seq: { $gt: since } })
         .sort({ seq: 1 })
-        .limit(BALLS_LIMIT)
-        .lean();
+        .lean()
+        .cursor();
 
-      return res.status(200).json({ balls: docs.map(toPublicBallMessage) });
+      const useGzip = acceptsGzip(req);
+      res.status(200);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (useGzip) {
+        res.setHeader('Content-Encoding', 'gzip');
+      }
+
+      const source = Readable.from(streamBallsJson(cursor));
+      await pipeline(...(useGzip ? [source, createGzip(), res] : [source, res]));
     } catch (err) {
-      return next(err);
+      if (cursor) {
+        await cursor.close().catch(() => {});
+      }
+      if (!res.headersSent) {
+        return next(err);
+      }
+      // Headers already sent: abort safely so clients do not accept truncated JSON.
+      if (!res.destroyed) {
+        res.destroy();
+      }
     }
   });
 
