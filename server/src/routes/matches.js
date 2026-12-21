@@ -23,8 +23,16 @@ function parseSince(rawSince) {
   return parsed;
 }
 
+function getNextPredictOver(lockedOver) {
+  if (lockedOver === null || lockedOver === undefined) {
+    return 1;
+  }
+  return lockedOver < 20 ? lockedOver + 1 : null;
+}
+
 function toPublicMatch(match) {
   const st = match.state;
+  const lockedOver = match.lockedOver ?? null;
   return {
     id: match._id,
     teams: {
@@ -40,7 +48,8 @@ function toPublicMatch(match) {
     innings: st?.innings ?? 1,
     target: st?.target ?? null,
     status: st?.status ?? 'live',
-    lockedOver: match.lockedOver ?? null,
+    lockedOver,
+    nextPredictOver: getNextPredictOver(lockedOver),
     score: getScoreSummary(st),
   };
 }
