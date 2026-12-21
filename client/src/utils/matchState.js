@@ -128,6 +128,49 @@ export function groupBallsByOver(balls, fallbackInnings = 1) {
   return Array.from(groups.values());
 }
 
+function isRealDelivery(ball) {
+  return Boolean(
+    ball &&
+      typeof ball === 'object' &&
+      ball.kind !== 'snapshot' &&
+      ball.batter !== '—' &&
+      ball.bowler !== '—'
+  );
+}
+
+// Single shared predicate map so filter results and chip counts can never drift.
+const BALL_FILTER_PREDICATES = Object.freeze({
+  all: () => true,
+  wickets: (b) => b.wicket != null,
+  boundaries: (b) => b.batRuns === 4 || b.batRuns === 6,
+  extras: (b) => b.extraType != null || (b.extraRuns ?? 0) > 0,
+});
+
+export function filterBalls(balls, filterKey = 'all') {
+  if (!Array.isArray(balls) || balls.length === 0) {
+    return [];
+  }
+  const predicate = BALL_FILTER_PREDICATES[filterKey] ?? BALL_FILTER_PREDICATES.all;
+  return balls
+    .filter((b) => isRealDelivery(b) && predicate(b))
+    .sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
+}
+
+export function countBallFilters(balls) {
+  const counts = { all: 0, wickets: 0, boundaries: 0, extras: 0 };
+  if (!Array.isArray(balls) || balls.length === 0) {
+    return counts;
+  }
+  for (const b of balls) {
+    if (!isRealDelivery(b)) continue;
+    counts.all += 1;
+    if (BALL_FILTER_PREDICATES.wickets(b)) counts.wickets += 1;
+    if (BALL_FILTER_PREDICATES.boundaries(b)) counts.boundaries += 1;
+    if (BALL_FILTER_PREDICATES.extras(b)) counts.extras += 1;
+  }
+  return counts;
+}
+
 function round2(value) {
   if (!Number.isFinite(value)) return 0;
   return Math.round(value * 100) / 100;
