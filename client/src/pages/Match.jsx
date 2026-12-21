@@ -19,6 +19,11 @@ import {
   mergeChatMessage,
   patchBallCommentary,
 } from '../utils/matchState.js';
+import {
+  formatSnapshotTime,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from '../utils/offlineSnapshot.js';
 
 const LIVE_SUB_TABS = [
   { id: 'feed', label: 'Feed' },
@@ -160,6 +165,7 @@ export default function Match({
   const [initialLastSeq, setInitialLastSeq] = useState(null);
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [matchError, setMatchError] = useState('');
+  const [offlineSnapshotMeta, setOfflineSnapshotMeta] = useState(null);
   const [showCompactBar, setShowCompactBar] = useState(false);
 
   const [balls, setBalls] = useState([]);
@@ -201,10 +207,24 @@ export default function Match({
         cycle: activeMatch.cycle ?? 1,
         innings: activeMatch.innings ?? 1,
       };
+      setOfflineSnapshotMeta(null);
       setMatch(activeMatch);
       setInitialLastSeq((prev) => (prev === null ? activeMatch.lastSeq ?? 0 : prev));
     } catch (err) {
-      setMatchError(err.message || 'Unable to load match data.');
+      const snapshot = loadOfflineSnapshot();
+      if (snapshot && snapshot.match) {
+        setMatch(snapshot.match);
+        if (snapshot.scorecard) {
+          setScorecard(snapshot.scorecard);
+        }
+        setOfflineSnapshotMeta({
+          isSimulated: Boolean(snapshot.isSimulated),
+          savedAt: snapshot.savedAt,
+        });
+        setMatchError('');
+      } else {
+        setMatchError(err.message || 'Unable to load match data.');
+      }
     } finally {
       setLoadingMatch(false);
     }
@@ -456,6 +476,18 @@ export default function Match({
   useEffect(() => {
     fetchMyPredictions();
   }, [fetchMyPredictions]);
+
+  // Persist public offline scorecard snapshot whenever live data is present.
+  useEffect(() => {
+    if (offlineSnapshotMeta || !displayedMatch) return;
+    const isSimulated = displayedMatch.source !== 'cricketdata';
+    saveOfflineSnapshot({
+      matchId: displayedMatch.externalId || displayedMatch.id || 'demo',
+      isSimulated,
+      match: displayedMatch,
+      scorecard,
+    });
+  }, [displayedMatch, scorecard, offlineSnapshotMeta]);
 
   const effectiveScorecardInnings =
     scorecardInnings ?? (displayedMatch?.innings === 2 ? 2 : 1);
@@ -1126,6 +1158,12 @@ export default function Match({
           onBackToDemo={handleBackToDemo}
         />
 
+        {offlineSnapshotMeta && (
+          <div className="kb-notice text-center font-medium" role="status">
+            Offline — showing scorecard saved at {formatSnapshotTime(offlineSnapshotMeta.savedAt)}
+          </div>
+        )}
+
         <div ref={scoreStageRef} className="space-y-[var(--kb-space-3)]">
           <Scoreboard
             match={displayedMatch}
@@ -1133,6 +1171,7 @@ export default function Match({
             socketStatus={socketStatus}
             currentOverBalls={displayedMatch?.source === 'cricketdata' ? [] : currentOverBalls}
             scorecard={scorecard}
+            offlineSnapshotMeta={offlineSnapshotMeta}
           />
           <WinProbBar winProbability={displayedMatch?.winProbability} />
         </div>

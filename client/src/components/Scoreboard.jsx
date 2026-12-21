@@ -167,6 +167,7 @@ export default function Scoreboard({
   socketStatus,
   currentOverBalls = [],
   scorecard = null,
+  offlineSnapshotMeta = null,
 }) {
   if (loading && !match) {
     return <ScoreboardSkeleton />;
@@ -182,7 +183,8 @@ export default function Scoreboard({
   const matchUpcoming = Boolean(
     match && (match.matchStarted === false || match.status === 'upcoming')
   );
-  const matchLive = Boolean(match && !matchEnded && !matchUpcoming);
+  const isOfflineSnapshot = Boolean(offlineSnapshotMeta);
+  const matchLive = Boolean(match && !matchEnded && !matchUpcoming && !isOfflineSnapshot);
   const isRealData = match?.source === 'cricketdata';
   const apiScores = Array.isArray(match?.apiScores) ? match.apiScores : [];
   const realBatters = (scorecard?.batters || []).filter(
@@ -211,7 +213,17 @@ export default function Scoreboard({
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
         <div className="flex items-center gap-[var(--kb-space-2)]">
           {/* Single mutually exclusive badge derived strictly from match state */}
-          {matchEnded ? (
+          {isOfflineSnapshot ? (
+            <span
+              className="kb-status-pill"
+              style={{
+                borderColor: 'var(--kb-notice-border)',
+                color: 'var(--kb-notice-text)',
+              }}
+            >
+              {offlineSnapshotMeta.isSimulated ? 'DEMO SNAPSHOT' : 'SAVED REAL SCORE'}
+            </span>
+          ) : matchEnded ? (
             <span className="kb-status-pill">FINAL</span>
           ) : matchUpcoming ? (
             <span className="kb-status-pill">UPCOMING</span>
