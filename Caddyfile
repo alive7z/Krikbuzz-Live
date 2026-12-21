@@ -1,0 +1,7 @@
+{$SITE_ADDRESS:localhost} {
+	reverse_proxy api-1:3000 api-2:3000 {
+		health_uri /api/health
+		health_interval 10s
+		health_timeout 3s
+	}
+}
