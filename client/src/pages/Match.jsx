@@ -1,4 +1,10 @@
-import { useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BallFeed from '../components/BallFeed.jsx';
+import Scoreboard from '../components/Scoreboard.jsx';
+import { useMatchSocket } from '../hooks/useMatchSocket.js';
+import { getCurrentOverBalls, mergeBalls } from '../utils/matchState.js';
+
+const DEMO_MATCH_ID = 'demo';
 
 export const MATCH_TABS = [
   { id: 'live', label: 'Live', requiresAuth: false },
@@ -98,48 +104,240 @@ function BrandMark() {
   );
 }
 
-const EMPTY_COPY = {
-  live: {
-    title: 'No ball-by-ball updates yet',
-    description:
-      'Deliveries will appear here in real time once the match feed starts.',
-  },
-  predict: {
-    title: 'Predictions are not open yet',
-    description:
-      'Pick the runs for the upcoming over once live play begins.',
-  },
-  chat: {
-    title: 'Fan chat is quiet for now',
-    description:
-      'Messages from fans watching the match will appear here.',
-  },
-  ask: {
-    title: 'Match Q&A is waiting for match data',
-    description:
-      'Ask about scores, batters, bowlers, and overs once deliveries start arriving.',
-  },
-  leaders: {
-    title: 'No leaderboard standings yet',
-    description:
-      'Top fans by prediction points will show up here after overs are scored.',
-  },
-};
+function LoginPromptCard({ label, onOpenAuth }) {
+  return (
+    <div
+      className="kb-surface-card p-[var(--kb-space-6)] sm:p-[var(--kb-space-10)] text-center flex flex-col items-center justify-center"
+      style={{ minHeight: '14rem' }}
+    >
+      <h2
+        className="text-lg sm:text-xl font-bold tracking-tight"
+        style={{ color: 'var(--kb-text)' }}
+      >
+        Log in to use {label}
+      </h2>
+      <p
+        className="mt-[var(--kb-space-2)] max-w-md text-sm sm:text-base"
+        style={{ color: 'var(--kb-text-secondary)' }}
+      >
+        Anyone can follow the live score and leaderboard. Log in or sign up to join{' '}
+        {label.toLowerCase()}.
+      </p>
+      <div className="mt-[var(--kb-space-6)] flex flex-wrap items-center justify-center gap-[var(--kb-space-3)]">
+        <button
+          type="button"
+          onClick={() => onOpenAuth('login')}
+          className="kb-btn-primary"
+        >
+          Log in
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenAuth('signup')}
+          className="kb-btn-secondary"
+          style={{ padding: 'var(--kb-space-3) var(--kb-space-5)' }}
+        >
+          Sign up
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function Match({
   activeTab,
   onTabChange,
+  token,
   user,
   authLoading,
   onOpenAuth,
   onLogout,
+  predictSlot = null,
+  leadersSlot = null,
 }) {
   const desktopTabRefs = useRef([]);
   const mobileTabRefs = useRef([]);
+  const latestSeqRef = useRef(-1);
+  const matchMetaRef = useRef({ cycle: null, innings: null });
+
+  const [match, setMatch] = useState(null);
+  const [initialLastSeq, setInitialLastSeq] = useState(null);
+  const [loadingMatch, setLoadingMatch] = useState(true);
+  const [matchError, setMatchError] = useState('');
+
+  const [balls, setBalls] = useState([]);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [myPredictions, setMyPredictions] = useState([]);
+  const [announcement, setAnnouncement] = useState('');
 
   const currentTab = MATCH_TABS.find((t) => t.id === activeTab) || MATCH_TABS[0];
-  const needsLogin = currentTab.requiresAuth && !user;
-  const copy = EMPTY_COPY[currentTab.id];
+
+  const fetchMatch = useCallback(async () => {
+    setMatchError('');
+    try {
+      const res = await fetch('/api/matches');
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || 'Could not load match data.');
+      }
+      const data = await res.json();
+      const demo =
+        (data.matches || []).find((m) => m.id === DEMO_MATCH_ID) ||
+        data.matches?.[0] ||
+        null;
+
+      if (!demo) {
+        throw new Error('Demo match is not seeded yet.');
+      }
+
+      matchMetaRef.current = { cycle: demo.cycle ?? 1, innings: demo.innings ?? 1 };
+      setMatch(demo);
+      setInitialLastSeq((prev) => (prev === null ? demo.lastSeq ?? 0 : prev));
+    } catch (err) {
+      setMatchError(err.message || 'Unable to load match data.');
+    } finally {
+      setLoadingMatch(false);
+    }
+  }, []);
+
+  const fetchLeaderboard = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/leaderboard`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.leaderboard)) {
+        setLeaderboard(data.leaderboard);
+      }
+    } catch {
+      // Non-fatal: leaderboard updates again on over completion or reconnect.
+    }
+  }, []);
+
+  const fetchMyPredictions = useCallback(async () => {
+    if (!token) {
+      setMyPredictions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/predictions/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.predictions)) {
+        setMyPredictions(data.predictions);
+      }
+    } catch {
+      // Non-fatal: user can still submit new predictions.
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchMatch();
+    fetchLeaderboard();
+  }, [fetchMatch, fetchLeaderboard]);
+
+  useEffect(() => {
+    fetchMyPredictions();
+  }, [fetchMyPredictions]);
+
+  const handleSocketEvent = useCallback(
+    (msg) => {
+      if (msg.type === 'ball') {
+        setBalls((prev) => mergeBalls(prev, msg));
+
+        if (msg.seq > latestSeqRef.current) {
+          latestSeqRef.current = msg.seq;
+          setMatch((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  lastSeq: Math.max(prev.lastSeq ?? 0, msg.seq),
+                  innings: msg.innings ?? prev.innings,
+                  score: msg.score ?? prev.score,
+                }
+              : prev
+          );
+
+          if (msg.wicket) {
+            const playerOut = msg.wicket.playerOut || msg.batter;
+            const kind = msg.wicket.kind ? msg.wicket.kind.replace('_', ' ') : 'out';
+            setAnnouncement(
+              `Wicket! ${playerOut} out, ${kind}. Score ${msg.score.runs} for ${msg.score.wickets}.`
+            );
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'over_lock') {
+        const prevMeta = matchMetaRef.current;
+        const phaseChanged =
+          (prevMeta.innings !== null && msg.innings !== prevMeta.innings) ||
+          (prevMeta.cycle !== null && msg.cycle !== prevMeta.cycle);
+
+        matchMetaRef.current = {
+          cycle: msg.cycle ?? prevMeta.cycle,
+          innings: msg.innings ?? prevMeta.innings,
+        };
+
+        setMatch((prev) =>
+          prev
+            ? {
+                ...prev,
+                cycle: msg.cycle ?? prev.cycle,
+                innings: msg.innings ?? prev.innings,
+                lockedOver: msg.lockedOver,
+                nextPredictOver: msg.nextPredictOver,
+              }
+            : prev
+        );
+
+        if (phaseChanged) {
+          fetchMatch();
+        }
+        return;
+      }
+
+      if (msg.type === 'over_complete') {
+        if (typeof msg.over === 'number' && typeof msg.actualRuns === 'number') {
+          setAnnouncement(
+            `End of over ${msg.over}: ${msg.actualRuns} run${msg.actualRuns === 1 ? '' : 's'}.`
+          );
+        }
+        if (token) {
+          fetchMyPredictions();
+        }
+        return;
+      }
+
+      if (msg.type === 'leaderboard' && Array.isArray(msg.leaderboard)) {
+        setLeaderboard(msg.leaderboard);
+      }
+    },
+    [token, fetchMatch, fetchMyPredictions]
+  );
+
+  const handleReconnect = useCallback(() => {
+    fetchMatch();
+    fetchLeaderboard();
+    if (token) {
+      fetchMyPredictions();
+    }
+  }, [fetchMatch, fetchLeaderboard, fetchMyPredictions, token]);
+
+  const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
+    matchId: DEMO_MATCH_ID,
+    initialLastSeq,
+    enabled: initialLastSeq !== null,
+    onEvent: handleSocketEvent,
+    onReconnect: handleReconnect,
+  });
+
+  const currentOverBalls = useMemo(
+    () => getCurrentOverBalls(balls, match?.innings ?? 1),
+    [balls, match?.innings]
+  );
 
   function handleTabKeyDown(event, index, listRef) {
     let nextIndex = index;
@@ -161,6 +359,90 @@ export default function Match({
     listRef.current[nextIndex]?.focus();
   }
 
+  function renderPanelContent() {
+    if (currentTab.id === 'live') {
+      return (
+        <BallFeed
+          balls={balls}
+          loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
+        />
+      );
+    }
+
+    if (currentTab.id === 'predict') {
+      if (!user) {
+        return <LoginPromptCard label="Predict" onOpenAuth={onOpenAuth} />;
+      }
+      if (typeof predictSlot === 'function') {
+        return predictSlot({
+          match,
+          token,
+          user,
+          myPredictions,
+          onPredicted: fetchMyPredictions,
+        });
+      }
+      return (
+        <div
+          className="kb-surface-card p-[var(--kb-space-8)] text-center"
+          style={{ minHeight: '14rem' }}
+        >
+          <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
+            Next over predictions
+          </h2>
+          <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
+            {match?.nextPredictOver
+              ? `Over ${match.nextPredictOver} is ready to predict.`
+              : 'Waiting for the next over to open.'}
+          </p>
+        </div>
+      );
+    }
+
+    if (currentTab.id === 'leaders') {
+      if (typeof leadersSlot === 'function') {
+        return leadersSlot({ leaderboard, user, onRefresh: fetchLeaderboard });
+      }
+      return (
+        <div
+          className="kb-surface-card p-[var(--kb-space-8)] text-center"
+          style={{ minHeight: '14rem' }}
+        >
+          <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
+            Leaderboard
+          </h2>
+          <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
+            {leaderboard.length > 0
+              ? `${leaderboard.length} fan${leaderboard.length === 1 ? '' : 's'} ranked.`
+              : 'No leaderboard standings yet. Points appear after overs are scored.'}
+          </p>
+        </div>
+      );
+    }
+
+    if (!user) {
+      return <LoginPromptCard label={currentTab.label} onOpenAuth={onOpenAuth} />;
+    }
+
+    return (
+      <div
+        className="kb-surface-card p-[var(--kb-space-8)] text-center"
+        style={{ minHeight: '14rem' }}
+      >
+        <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
+          {currentTab.id === 'chat'
+            ? 'Fan chat is quiet for now'
+            : 'Match Q&A is waiting for Day 4'}
+        </h2>
+        <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
+          {currentTab.id === 'chat'
+            ? 'Live fan chat arrives on Day 4.'
+            : 'Ask questions about the match once Day 4 AI features go live.'}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div
       className="min-h-screen flex flex-col"
@@ -174,18 +456,18 @@ export default function Match({
         className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
           minHeight: 'var(--kb-header-height)',
-          backgroundColor: 'rgba(7, 10, 18, 0.88)',
+          backgroundColor: 'rgba(7, 10, 18, 0.9)',
           borderColor: 'var(--kb-border)',
         }}
       >
         <div
-          className="mx-auto w-full flex items-center justify-between gap-[var(--kb-space-3)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)]"
+          className="mx-auto w-full flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)]"
           style={{
             maxWidth: 'var(--kb-max-width)',
             minHeight: 'var(--kb-header-height)',
           }}
         >
-          <div className="flex items-center gap-[var(--kb-space-3)] min-w-0">
+          <div className="flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] min-w-0">
             <BrandMark />
             <span
               className="text-base sm:text-lg font-extrabold tracking-tight truncate"
@@ -198,27 +480,28 @@ export default function Match({
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
             {authLoading ? (
               <span
-                className="text-xs font-medium px-[var(--kb-space-3)]"
+                className="text-xs font-medium px-2"
                 style={{ color: 'var(--kb-text-secondary)' }}
-                aria-live="polite"
               >
-                Checking...
+                ...
               </span>
             ) : user ? (
               <>
                 <span
-                  className="hidden sm:inline-flex items-center gap-[var(--kb-space-2)] text-sm font-medium"
-                  style={{ color: 'var(--kb-text-secondary)' }}
+                  className="text-xs sm:text-sm font-medium truncate max-w-[5.5rem] sm:max-w-[10rem]"
+                  style={{ color: 'var(--kb-text)' }}
+                  title={user.name}
                 >
-                  <span className="truncate max-w-[10rem]" style={{ color: 'var(--kb-text)' }}>
-                    {user.name}
-                  </span>
-                  <span className="kb-status-pill">{user.role}</span>
+                  {user.name}
                 </span>
                 <button
                   type="button"
                   onClick={onLogout}
                   className="kb-btn-secondary"
+                  style={{
+                    padding: 'var(--kb-space-1) var(--kb-space-3)',
+                    fontSize: '0.8125rem',
+                  }}
                 >
                   Log out
                 </button>
@@ -230,7 +513,7 @@ export default function Match({
                 className="kb-btn-primary"
                 style={{
                   padding: 'var(--kb-space-2) var(--kb-space-4)',
-                  fontSize: '0.875rem',
+                  fontSize: '0.8125rem',
                 }}
               >
                 Log in
@@ -242,103 +525,51 @@ export default function Match({
 
       {/* Main Content */}
       <main
-        className="mx-auto w-full flex-1 px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-4)] sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-5)]"
+        className="mx-auto w-full flex-1 px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-4)]"
         style={{ maxWidth: 'var(--kb-max-width)' }}
       >
-        {/* Hero Score Stage (video-style top stage) */}
-        <section
-          className="kb-stage p-[var(--kb-space-5)] sm:p-[var(--kb-space-8)]"
-          aria-label="Match score stage"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-3)]">
-            <span className="kb-status-pill">No active match</span>
-            <span
-              className="text-xs font-medium"
-              style={{ color: 'var(--kb-text-secondary)' }}
+        {matchError && (
+          <div
+            className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-3)]"
+            role="alert"
+          >
+            <span>{matchError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadingMatch(true);
+                fetchMatch();
+              }}
+              className="kb-btn-secondary"
+              style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
             >
-              Live stream feed not connected
-            </span>
+              Retry
+            </button>
           </div>
+        )}
 
-          <div className="mt-[var(--kb-space-6)] sm:mt-[var(--kb-space-8)] flex flex-col md:flex-row md:items-end justify-between gap-[var(--kb-space-6)]">
-            <div>
-              <p
-                className="text-xs font-semibold uppercase tracking-widest"
-                style={{ color: 'var(--kb-text-secondary)' }}
-              >
-                Scoreboard
-              </p>
-              <div
-                className="kb-score-number mt-[var(--kb-space-2)]"
-                style={{ color: 'var(--kb-text)' }}
-              >
-                — / —
-              </div>
-              <p
-                className="mt-[var(--kb-space-3)] text-sm sm:text-base"
-                style={{ color: 'var(--kb-text-secondary)' }}
-              >
-                Match scores and wickets will appear here as soon as live data arrives.
-              </p>
-            </div>
+        <Scoreboard
+          match={match}
+          loading={loadingMatch}
+          socketStatus={socketStatus}
+          currentOverBalls={currentOverBalls}
+        />
 
-            <div className="grid grid-cols-2 gap-[var(--kb-space-3)] sm:gap-[var(--kb-space-4)] w-full md:w-auto md:min-w-[16rem]">
-              <div
-                className="p-[var(--kb-space-3)] sm:p-[var(--kb-space-4)]"
-                style={{
-                  backgroundColor: 'rgba(7, 10, 18, 0.45)',
-                  border: '1px solid var(--kb-border)',
-                  borderRadius: 'var(--kb-radius-lg)',
-                }}
-              >
-                <div
-                  className="text-xs font-medium"
-                  style={{ color: 'var(--kb-text-secondary)' }}
-                >
-                  Overs
-                </div>
-                <div
-                  className="mt-[var(--kb-space-1)] font-bold"
-                  style={{
-                    color: 'var(--kb-text)',
-                    fontSize: 'var(--kb-score-overs-size)',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  —.—
-                </div>
-              </div>
-              <div
-                className="p-[var(--kb-space-3)] sm:p-[var(--kb-space-4)]"
-                style={{
-                  backgroundColor: 'rgba(7, 10, 18, 0.45)',
-                  border: '1px solid var(--kb-border)',
-                  borderRadius: 'var(--kb-radius-lg)',
-                }}
-              >
-                <div
-                  className="text-xs font-medium"
-                  style={{ color: 'var(--kb-text-secondary)' }}
-                >
-                  Run rate
-                </div>
-                <div
-                  className="mt-[var(--kb-space-1)] font-bold"
-                  style={{
-                    color: 'var(--kb-text)',
-                    fontSize: 'var(--kb-score-overs-size)',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  —
-                </div>
-              </div>
-            </div>
+        {showReconnectingBanner && (
+          <div
+            className="kb-notice flex items-center justify-center gap-[var(--kb-space-2)] text-center font-medium"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="kb-spinner" aria-hidden="true" />
+            <span>Reconnecting…</span>
           </div>
+        )}
 
-          {/* Screen-reader live region reserved for future wickets & over totals */}
-          <div className="sr-only" aria-live="polite" aria-atomic="true" />
-        </section>
+        {/* Screen-reader announcer: wickets and over totals ONLY */}
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </div>
 
         {/* Desktop Tab Bar */}
         <nav
@@ -389,73 +620,10 @@ export default function Match({
           key={currentTab.id}
           role="tabpanel"
           id={`panel-${currentTab.id}`}
-          aria-label={currentTab.label}
-          className="kb-surface-card kb-panel-enter p-[var(--kb-space-6)] sm:p-[var(--kb-space-10)] text-center flex flex-col items-center justify-center"
-          style={{ minHeight: '16rem' }}
+          aria-labelledby={`tab-desktop-${currentTab.id}`}
+          className="kb-panel-enter"
         >
-          <div
-            className="inline-flex items-center justify-center mb-[var(--kb-space-4)]"
-            style={{
-              width: '3rem',
-              height: '3rem',
-              borderRadius: 'var(--kb-radius-lg)',
-              backgroundColor: 'var(--kb-bg-elevated)',
-              border: '1px solid var(--kb-border)',
-              color: 'var(--kb-text-secondary)',
-            }}
-          >
-            <TabIcon id={currentTab.id} />
-          </div>
-
-          {needsLogin ? (
-            <>
-              <h2
-                className="text-lg sm:text-xl font-bold tracking-tight"
-                style={{ color: 'var(--kb-text)' }}
-              >
-                Log in to use {currentTab.label}
-              </h2>
-              <p
-                className="mt-[var(--kb-space-2)] max-w-md text-sm sm:text-base"
-                style={{ color: 'var(--kb-text-secondary)' }}
-              >
-                Anyone can follow the match score and leaderboard. Log in or sign up to join{' '}
-                {currentTab.label.toLowerCase()}.
-              </p>
-              <div className="mt-[var(--kb-space-6)] flex flex-wrap items-center justify-center gap-[var(--kb-space-3)]">
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('login')}
-                  className="kb-btn-primary"
-                >
-                  Log in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('signup')}
-                  className="kb-btn-secondary"
-                  style={{ padding: 'var(--kb-space-3) var(--kb-space-5)' }}
-                >
-                  Sign up
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2
-                className="text-lg sm:text-xl font-bold tracking-tight"
-                style={{ color: 'var(--kb-text)' }}
-              >
-                {copy.title}
-              </h2>
-              <p
-                className="mt-[var(--kb-space-2)] max-w-md text-sm sm:text-base"
-                style={{ color: 'var(--kb-text-secondary)' }}
-              >
-                {copy.description}
-              </p>
-            </>
-          )}
+          {renderPanelContent()}
         </section>
       </main>
 
