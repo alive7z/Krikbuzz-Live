@@ -120,6 +120,68 @@ describe('Matches and simulate REST API', () => {
       expect(missing.status).toBe(404);
       expect(missing.body).toEqual({ error: 'Match not found' });
     });
+
+    it('streams and gzip-compresses all 1500 balls in ascending seq order when since=0', async () => {
+      const baseTs = Date.now() - 1500 * 1000;
+      const bulkBalls = Array.from({ length: 1500 }, (_, i) => {
+        const seq = i + 1;
+        const cycle = Math.floor(i / 240) + 1;
+        const posInCycle = i % 240;
+        const innings = Math.floor(posInCycle / 120) + 1;
+        const posInInnings = posInCycle % 120;
+        const over = Math.floor(posInInnings / 6) + 1;
+        const ball = (posInInnings % 6) + 1;
+        const ts = baseTs + i * 1000;
+        return {
+          matchId: 'demo',
+          seq,
+          cycle,
+          innings,
+          over,
+          ball,
+          batter: 'A. Rao',
+          bowler: 'K. Singh',
+          runs: 1,
+          batRuns: 1,
+          extraRuns: 0,
+          extraType: null,
+          legal: true,
+          wicket: null,
+          score: {
+            runs: posInInnings + 1,
+            wickets: 0,
+            overs: `${Math.floor((posInInnings + 1) / 6)}.${(posInInnings + 1) % 6}`,
+            runRate: 6,
+          },
+          commentary: `Ball ${seq}`,
+          ts,
+          createdAt: new Date(ts),
+        };
+      });
+
+      await Ball.insertMany(bulkBalls);
+
+      const gzipRes = await request(app)
+        .get('/api/matches/demo/balls?since=0')
+        .set('Accept-Encoding', 'gzip');
+
+      expect(gzipRes.status).toBe(200);
+      expect(gzipRes.headers['content-encoding']).toBe('gzip');
+      expect(gzipRes.headers.vary).toMatch(/Accept-Encoding/i);
+      expect(gzipRes.body.balls).toHaveLength(1500);
+      expect(gzipRes.body.balls[0].seq).toBe(1);
+      expect(gzipRes.body.balls[1499].seq).toBe(1500);
+      for (let i = 0; i < 1500; i += 1) {
+        expect(gzipRes.body.balls[i].seq).toBe(i + 1);
+      }
+
+      const plainRes = await request(app)
+        .get('/api/matches/demo/balls?since=1498')
+        .set('Accept-Encoding', 'identity');
+      expect(plainRes.status).toBe(200);
+      expect(plainRes.headers['content-encoding']).toBeUndefined();
+      expect(plainRes.body.balls.map((b) => b.seq)).toEqual([1499, 1500]);
+    });
   });
 
   describe('POST /api/matches/:id/simulate', () => {
