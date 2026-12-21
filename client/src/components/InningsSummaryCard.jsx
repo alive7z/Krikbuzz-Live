@@ -1,4 +1,8 @@
-export default function InningsSummaryCard({ summary, currentCycle = null }) {
+export default function InningsSummaryCard({
+  summary,
+  currentCycle = null,
+  currentInnings = null,
+}) {
   if (!summary || !Array.isArray(summary.highlights) || summary.highlights.length === 0) {
     return null;
   }
@@ -8,12 +12,23 @@ export default function InningsSummaryCard({ summary, currentCycle = null }) {
     typeof currentCycle === 'number' &&
     typeof summary.cycle === 'number' &&
     summary.cycle < currentCycle;
+  const isPreviousInnings =
+    !isPreviousMatch &&
+    typeof currentInnings === 'number' &&
+    typeof summary.innings === 'number' &&
+    summary.innings < currentInnings;
   const score = summary.score;
 
   return (
     <section
       className="kb-surface-card kb-panel-enter p-[var(--kb-space-4)] sm:p-[var(--kb-space-5)] space-y-[var(--kb-space-3)]"
-      aria-label={isPreviousMatch ? `Previous match ${inningsLabel} summary` : `${inningsLabel} summary`}
+      aria-label={
+        isPreviousMatch
+          ? `Previous match ${inningsLabel} summary`
+          : isPreviousInnings
+            ? `Previous Innings ${inningsLabel} summary`
+            : `${inningsLabel} summary`
+      }
       style={{
         background:
           'radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.16), transparent 55%), var(--kb-card)',
@@ -34,6 +49,9 @@ export default function InningsSummaryCard({ summary, currentCycle = null }) {
 
           {isPreviousMatch && (
             <span className="kb-status-pill">Previous match</span>
+          )}
+          {isPreviousInnings && (
+            <span className="kb-status-pill">Previous Innings</span>
           )}
         </div>
 

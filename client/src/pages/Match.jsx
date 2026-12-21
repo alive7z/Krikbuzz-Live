@@ -681,9 +681,11 @@ export default function Match({
       }
 
       if (msg.type === 'innings_summary' && msg.summary) {
-        setMatch((prev) =>
-          prev ? { ...prev, lastSummary: msg.summary } : prev
-        );
+        if (!viewingRealRef.current) {
+          setMatch((prev) =>
+            prev ? { ...prev, lastSummary: msg.summary } : prev
+          );
+        }
         return;
       }
 
@@ -992,6 +994,7 @@ export default function Match({
               <InningsSummaryCard
                 summary={displayedMatch?.lastSummary}
                 currentCycle={displayedMatch?.cycle ?? null}
+                currentInnings={displayedMatch?.innings ?? null}
               />
             )}
             <BallFeed
