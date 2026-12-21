@@ -9,6 +9,10 @@ describe('Google Gemini TTS endpoint (/api/tts)', () => {
     const fetchImpl = vi.fn(async (url, init) => {
       expect(url).not.toContain('TEST_GEMINI_TTS_KEY');
       expect(init.headers['x-goog-api-key']).toBe('TEST_GEMINI_TTS_KEY');
+      const sentBody = JSON.parse(init.body);
+      const sentText = sentBody.contents[0].parts[0].text;
+      // Never prepend instruction words that TTS might speak aloud.
+      expect(sentText).not.toMatch(/speak|commentator|energetic|indian/i);
       return {
         ok: true,
         status: 200,

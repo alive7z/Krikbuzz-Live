@@ -137,11 +137,6 @@ export function createTtsRouter({
     }
     usedToday += 1;
 
-    const stylePrompt =
-      lang === 'hi'
-        ? `Speak warmly like an energetic Indian cricket commentator in natural Hinglish: ${text}`
-        : `Speak crisply like an energetic Indian T20 cricket commentator: ${text}`;
-
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -156,7 +151,8 @@ export function createTtsRouter({
           'x-goog-api-key': cfg.apiKey,
         },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: stylePrompt }] }],
+          // Send ONLY the raw commentary line so TTS never reads extra instruction words aloud.
+          contents: [{ parts: [{ text }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: {
