@@ -174,6 +174,7 @@ async function start() {
             matchId,
             cycle,
             innings,
+            matchMeta: { teams: simulator?.getSnapshot?.()?.state?.teams ?? null },
             onSummary: ({ matchId: id, payload }) => publishEvent(id, payload),
           });
         },

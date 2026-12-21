@@ -5,8 +5,9 @@ import { computeMatchStats } from '../domain/stats.js';
 import { Ball } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 
-const MAX_HEADLINE_LEN = 120;
-const MAX_HIGHLIGHT_LEN = 160;
+const MAX_HEADLINE_LEN = 180;
+const MAX_HIGHLIGHT_LEN = 180;
+const HTML_TAG_RE = /<[^>]*>/;
 
 const summaryResponseSchema = z.object({
   headline: z.string().min(1),
@@ -14,12 +15,22 @@ const summaryResponseSchema = z.object({
 });
 
 const SUMMARY_SYSTEM_PROMPT = [
-  'You are a concise T20 cricket commentator summarizing a completed innings.',
+  'You are a concise T20 cricket commentator summarizing a completed innings in English only.',
   'Given ONLY 3 verified highlight facts (top scorer, best bowler, biggest over) plus the innings score, write a short headline and exactly 3 punchy highlight sentences.',
   'ONLY use numbers present in the supplied facts. NEVER invent stats, averages, milestones, streaks, or player names.',
-  'Do NOT include HTML tags.',
+  'Do NOT include HTML tags. Keep each line under 180 characters.',
   'Reply ONLY with strict JSON: {"headline":"...","highlights":["...","...","..."]}.',
 ].join(' ');
+
+function isRealDelivery(ball) {
+  return Boolean(
+    ball &&
+      typeof ball === 'object' &&
+      ball.kind !== 'snapshot' &&
+      ball.batter !== '—' &&
+      ball.bowler !== '—'
+  );
+}
 
 function addNum(set, value) {
   if (value === null || value === undefined || value === '') return;
@@ -62,32 +73,91 @@ function pickBestBowler(stats) {
       name: bw.name,
       wickets: bw.wickets,
       runsConceded: bw.runsConceded,
+      legalBalls: bw.legalBalls,
       overs: bw.overs,
       economy: bw.economy,
     };
   }
 
+  // On 0-wicket spells, prefer spells with >= 6 legal balls so 0/0 off 1 ball never beats a full spell.
   const candidates = Object.values(stats.bowlers || {}).filter((bw) => bw.legalBalls > 0);
   if (candidates.length === 0) return null;
-  candidates.sort((a, b) => a.economy - b.economy || a.runsConceded - b.runsConceded);
+  candidates.sort((a, b) => {
+    const aFull = a.legalBalls >= 6 ? 1 : 0;
+    const bFull = b.legalBalls >= 6 ? 1 : 0;
+    if (aFull !== bFull) return bFull - aFull;
+    if (a.economy !== b.economy) return a.economy - b.economy;
+    if (a.legalBalls !== b.legalBalls) return b.legalBalls - a.legalBalls;
+    return a.runsConceded - b.runsConceded;
+  });
   const bw = candidates[0];
   return {
     name: bw.name,
     wickets: bw.wickets,
     runsConceded: bw.runsConceded,
+    legalBalls: bw.legalBalls,
     overs: bw.overs,
     economy: bw.economy,
   };
 }
 
+function resolveBattingTeamName(matchMeta, innings) {
+  if (!matchMeta || !matchMeta.teams) return null;
+  const side =
+    matchMeta.state?.innings === innings && matchMeta.state?.battingSide
+      ? matchMeta.state.battingSide
+      : innings === 2
+        ? 'away'
+        : 'home';
+  const team = matchMeta.teams[side];
+  return team?.name || team?.shortName || null;
+}
+
 /**
- * Pure helper: extract the 3 highlights from one completed innings' balls.
+ * Pure helper: extract up to 3 verified highlights from one completed innings' balls.
+ * Filters strictly to { cycle, innings }, ignores snapshot/placeholder rows, and
+ * returns null if 0 legal balls and 0 runs were bowled.
  */
-export function pickInningsHighlights(balls = [], { cycle = 1, innings = 1 } = {}) {
+export function pickInningsHighlights(balls = [], matchMetaOrOpts = {}, inningsArg = null) {
+  const isLegacyOpts =
+    inningsArg === null &&
+    matchMetaOrOpts &&
+    !matchMetaOrOpts.state &&
+    !matchMetaOrOpts.teams &&
+    (matchMetaOrOpts.cycle !== undefined || matchMetaOrOpts.innings !== undefined);
+
+  const cycle = isLegacyOpts
+    ? matchMetaOrOpts.cycle ?? 1
+    : matchMetaOrOpts?.cycle ?? matchMetaOrOpts?.state?.cycle ?? 1;
+  const innings =
+    inningsArg !== null
+      ? inningsArg
+      : isLegacyOpts
+        ? matchMetaOrOpts.innings ?? 1
+        : matchMetaOrOpts?.state?.innings ?? 1;
+
   const inningsBalls = (Array.isArray(balls) ? balls : []).filter(
-    (b) => b.innings === innings
+    (b) =>
+      isRealDelivery(b) &&
+      (b.cycle ?? cycle) === cycle &&
+      b.innings === innings
   );
-  const stats = computeMatchStats(inningsBalls, { state: { innings } }, { innings });
+
+  if (inningsBalls.length === 0) {
+    return null;
+  }
+
+  const legalBallsCount = inningsBalls.filter((b) => b.legal === true).length;
+  const totalRuns = inningsBalls.reduce((sum, b) => sum + (Number(b.runs) || 0), 0);
+  if (legalBallsCount === 0 && totalRuns === 0) {
+    return null;
+  }
+
+  const stats = computeMatchStats(
+    inningsBalls,
+    { ...(isLegacyOpts ? {} : matchMetaOrOpts), state: { ...(matchMetaOrOpts?.state || {}), innings } },
+    { innings }
+  );
 
   const topScorer = stats.topScorer
     ? {
@@ -100,10 +170,12 @@ export function pickInningsHighlights(balls = [], { cycle = 1, innings = 1 } = {
 
   const bestBowler = pickBestBowler(stats);
   const biggestOver = pickBiggestOver(inningsBalls);
+  const battingTeam = isLegacyOpts ? null : resolveBattingTeamName(matchMetaOrOpts, innings);
 
   return {
     cycle,
     innings,
+    battingTeam,
     score: stats.score,
     topScorer,
     bestBowler,
@@ -111,6 +183,10 @@ export function pickInningsHighlights(balls = [], { cycle = 1, innings = 1 } = {
   };
 }
 
+/**
+ * Exact numeric whitelist derived strictly from the innings total and 3 highlights.
+ * Explicitly excludes cycle, seq, and ts. Ordinals like "7th" match their integer token "7".
+ */
 export function buildAllowedNumbersForSummary(facts) {
   const allowed = new Set();
   if (!facts) return allowed;
@@ -146,7 +222,8 @@ export function buildAllowedNumbersForSummary(facts) {
 export function formatTemplateSummary(facts) {
   const label = facts.innings === 2 ? '2nd' : '1st';
   const score = facts.score ?? { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
-  const headline = `${label} innings recap: ${score.runs}/${score.wickets} in ${score.overs} overs.`;
+  const teamPrefix = facts.battingTeam ? `${facts.battingTeam} — ` : '';
+  const headline = `${teamPrefix}${label} innings recap: ${score.runs}/${score.wickets} in ${score.overs} overs.`;
 
   const h1 = facts.topScorer
     ? `Top scorer: ${facts.topScorer.name} with ${facts.topScorer.runs} off ${facts.topScorer.ballsFaced} balls (SR ${facts.topScorer.strikeRate}).`
@@ -166,12 +243,14 @@ export function formatTemplateSummary(facts) {
   };
 }
 
-function cleanText(raw, maxLen) {
-  return String(raw ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen)
-    .trim();
+function normalizeLine(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function isValidSummaryLine(line, allowed, context, maxLen) {
+  if (!line || line.length > maxLen) return false;
+  if (HTML_TAG_RE.test(line)) return false;
+  return !hasInvalidNumber(line, allowed, context);
 }
 
 function buildSummaryContext(facts) {
@@ -186,10 +265,12 @@ export async function generateInningsSummary({
   matchId = 'demo',
   cycle = 1,
   innings = 1,
+  matchMeta = null,
   gateway = defaultGateway,
   loadInningsBalls = ({ matchId: id, cycle: c, innings: inn }) =>
     Ball.find({ matchId: id, cycle: c, innings: inn }).sort({ seq: 1 }).lean(),
   saveSummary = ({ matchId: id, summary }) =>
+    // Store strictly at top-level Match.lastSummary (NEVER inside Match.state).
     Match.updateOne({ _id: id }, { $set: { lastSummary: summary } }),
   onSummary = () => {},
   timeoutMs = 6000,
@@ -200,10 +281,19 @@ export async function generateInningsSummary({
     return null;
   }
 
-  const facts = pickInningsHighlights(balls, { cycle, innings });
+  const facts = pickInningsHighlights(
+    balls,
+    matchMeta ? { ...matchMeta, cycle } : { cycle, innings },
+    matchMeta ? innings : null
+  );
+  if (!facts) {
+    return null;
+  }
+
   const template = formatTemplateSummary(facts);
-  let chosen = template;
-  let source = 'template';
+  let headline = template.headline;
+  let highlights = [...template.highlights];
+  let anyAiLineAccepted = false;
 
   try {
     const result = await gateway.callAI({
@@ -212,8 +302,9 @@ export async function generateInningsSummary({
       temperature: 0.3,
       jsonMode: true,
       systemPrompt: SUMMARY_SYSTEM_PROMPT,
-      userPrompt: `Summarize this completed innings using ONLY these verified facts:\n${JSON.stringify({
+      userPrompt: `Summarize this completed innings in English using ONLY these verified facts:\n${JSON.stringify({
         innings: facts.innings,
+        battingTeam: facts.battingTeam,
         score: facts.score,
         topScorer: facts.topScorer,
         bestBowler: facts.bestBowler,
@@ -224,41 +315,50 @@ export async function generateInningsSummary({
     if (result?.ok && typeof result.text === 'string') {
       const parsed = summaryResponseSchema.safeParse(parseJsonSafe(result.text));
       if (parsed.success) {
-        const headline = cleanText(parsed.data.headline, MAX_HEADLINE_LEN);
-        const highlights = parsed.data.highlights.map((h) =>
-          cleanText(h, MAX_HIGHLIGHT_LEN)
-        );
         const allowed = buildAllowedNumbersForSummary(facts);
         const context = buildSummaryContext(facts);
 
-        const allValid =
-          !hasInvalidNumber(headline, allowed, context) &&
-          highlights.every((line) => !hasInvalidNumber(line, allowed, context));
-
-        if (allValid) {
-          chosen = { headline, highlights };
-          source = 'ai';
+        // Per-line validation: reject ONLY failing lines while keeping passing siblings.
+        const candidateHeadline = normalizeLine(parsed.data.headline);
+        if (isValidSummaryLine(candidateHeadline, allowed, context, MAX_HEADLINE_LEN)) {
+          headline = candidateHeadline;
+          anyAiLineAccepted = true;
         } else {
-          logger?.warn?.('[summary] AI output failed number validation; using template');
+          logger?.warn?.('[summary] AI headline failed validation; keeping template headline');
         }
+
+        highlights = parsed.data.highlights.map((rawLine, idx) => {
+          const clean = normalizeLine(rawLine);
+          if (isValidSummaryLine(clean, allowed, context, MAX_HIGHLIGHT_LEN)) {
+            anyAiLineAccepted = true;
+            return clean;
+          }
+          logger?.warn?.(`[summary] AI highlight ${idx + 1} failed validation; keeping template line`);
+          return template.highlights[idx];
+        });
       }
     }
   } catch (err) {
     logger?.warn?.(`[summary] fallback to template (${err?.message || 'error'})`);
   }
 
+  const score = facts.score ?? { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
   const summary = {
     cycle: facts.cycle,
     innings: facts.innings,
-    score: facts.score,
-    headline: chosen.headline,
-    highlights: chosen.highlights,
+    battingTeam: facts.battingTeam,
+    total: `${score.runs}/${score.wickets}`,
+    overs: score.overs,
+    runRate: score.runRate,
+    score,
+    headline,
+    highlights,
     facts: {
       topScorer: facts.topScorer,
       bestBowler: facts.bestBowler,
       biggestOver: facts.biggestOver,
     },
-    source,
+    source: anyAiLineAccepted ? 'ai' : 'template',
     createdAt: new Date().toISOString(),
   };
 
