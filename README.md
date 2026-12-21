@@ -88,9 +88,10 @@ Krikbuzz-Live/
    npm install --prefix client
    ```
 
-3. **Create the admin account (safe to run more than once):**
+3. **Seed the admin account and demo match (both are safe to run more than once):**
    ```bash
    npm run seed:admin
+   npm run seed:match
    ```
 
 4. **Start both server and client in dev mode:**
@@ -104,14 +105,16 @@ Krikbuzz-Live/
 
 ## Key Decisions Locked In
 
-- **1-indexed overs:** Overs are numbered starting from **1** (not 0).
+- **1-indexed overs (1..20):** Overs are numbered starting from **1** through **20** (not 0). The first delivery is over `1`, ball `1` (`score.overs: "0.1"`); after 6 legal balls, the next delivery is over `2`, ball `1`.
+- **Prediction rules:** Fixed run buckets `["0-5", "6-10", "11-15", "16+"]`. Exact bucket = **10 pts**, neighbouring bucket (one step away in either direction, `|diff| === 1`) = **3 pts**, anything else = **0 pts**.
+- **Lock-before-ball-1:** Each over locks atomically *before* its first ball is bowled (timestamp stored in `Match.overLocks`), so late predictions (`createdAt >= lockedAt`) are rejected with `409` or voided at scoring time. If an innings ends mid-over, runs made so far are scored; unstarted future overs are voided. Scoring is idempotent and runs *after* ball broadcast so delivery never waits.
 - **SHA-1 Git repository:** Standard SHA-1 object format for compatibility across tools and hosts.
 - **Mongoose:** MongoDB ODM used for schemas, unique indexes, and data modeling.
 - **Express serving `client/dist` in single-service deploy:** The production target serves the built React app (`client/dist`), `/api`, and `/ws` from one domain under Express so there are no CORS issues.
 
 ---
 
-## Current API Endpoints (Day 1)
+## Current API Endpoints (Day 3)
 
 | Method | Path | Access | Behaviour |
 | --- | --- | --- | --- |
@@ -119,7 +122,21 @@ Krikbuzz-Live/
 | `POST` | `/api/auth/signup` | Anyone | `{ email, password, name }` → `201 { token, user }` (forces `role: "fan"`, `400` bad input, `409` duplicate email) |
 | `POST` | `/api/auth/login` | Anyone | `{ email, password }` → `200 { token, user }` (`401` same message for wrong email/password, `429` after 10 failed attempts / 15 min per IP + email) |
 | `GET` | `/api/auth/me` | Authenticated | Returns `{ id, email, name, role }` (`401` missing/invalid/expired token) |
-| `POST` | `/api/matches/:id/simulate` | Admin only | `401` no/bad token, `403` fan, `501 {"error":"not built yet"}` admin (Day 2) |
+| `GET` | `/api/matches` | Anyone | Returns `{ matches }` with `cycle`, `lastSeq`, `innings`, `target`, `lockedOver`, `nextPredictOver`, and `score` |
+| `GET` | `/api/matches/:id/balls?since=` | Anyone | Returns `{ balls }` with `seq > since` (strict non-negative integer; `400` invalid, `404` unknown match) |
+| `POST` | `/api/matches/:id/simulate` | Admin only | Bowls one ball via single writer (`401` no/bad token, `403` fan, `201` ball object) |
+| `POST` | `/api/matches/:id/predictions` | Authenticated | `{ over, bucket, innings? }` → `201` prediction (`400` bad input, `404` unknown match, `409` locked / wrong over / duplicate) |
+| `GET` | `/api/matches/:id/predictions/me` | Authenticated | Returns caller's latest 40 predictions (`401` no token, `404` unknown match) |
+| `GET` | `/api/matches/:id/leaderboard` | Anyone | Returns top 50 ranked fans across all cycles (no `email` or `passwordHash`) |
+
+## WebSocket Endpoint (`/ws?matchId=&since=`)
+
+Plain WebSocket (`ws`, not Socket.IO) with batched replay + `ws.pending` gap protection. Message `type` values:
+
+- `ball` — Live and replayed deliveries with point-in-time `score` snapshot.
+- `over_lock` — Sent before ball 1 of an over (`cycle`, `innings`, `lockedOver`, `nextPredictOver`, `lockedAt`).
+- `over_complete` — Sent after an over ends or innings finishes mid-over (`cycle`, `innings`, `over`, `actualRuns`, `actualBucket`).
+- `leaderboard` — Updated top-50 leaderboard broadcast after each scored over.
 
 *(All `user` responses contain only `{ id, email, name, role }` — never `passwordHash`. Error responses always use `{ "error": "..." }` with no stack traces. JSON request bodies are capped at `16kb`.)*
 
@@ -127,9 +144,13 @@ Krikbuzz-Live/
 
 ## Testing & Useful Commands
 
-- **Run Day 1 test suite (Vitest + Supertest + `mongodb-memory-server` — never touches your real DB):**
+- **Run full test suite (Vitest + Supertest + `mongodb-memory-server` — never touches your real DB):**
   ```bash
   npm test
+  ```
+- **Run 50-client WebSocket load test:**
+  ```bash
+  node loadtest.mjs wss://YOUR_DOMAIN 60000
   ```
 - **Build the client for production:**
   ```bash
