@@ -12,18 +12,20 @@ const commentaryResponseSchema = z.object({
   lines: z.array(
     z.object({
       seq: z.number().int(),
-      commentary: z.string(),
+      en: z.string().optional(),
+      commentary: z.string().optional(),
+      hi: z.string().optional(),
     })
   ),
 });
 
 const COMMENTARY_SYSTEM_PROMPT = [
   'You are a crisp T20 cricket broadcast commentator.',
-  'Given 6 verified ball snapshots, write exactly 1 punchy broadcast line per ball (max 140 chars).',
+  'Given 6 verified ball snapshots, write BOTH 1 punchy English line ("en") AND 1 natural Romanized Hinglish line ("hi") per ball (max 140 chars each).',
   'ONLY use numbers, scores, overs, and facts present in each ball snapshot.',
-  'NEVER invent stats, records, distances, speeds, streaks, or milestones (no fifty/century/hat-trick unless explicitly shown).',
+  'NEVER invent stats, records, distances, speeds, streaks, or milestones (no fifty/century/shatak/ardhshatak/hat-trick unless explicitly shown).',
   'Do NOT include HTML tags or change any seq number.',
-  'Reply ONLY with strict JSON: {"lines":[{"seq":123,"commentary":"..."}]}.',
+  'Reply ONLY with strict JSON: {"lines":[{"seq":123,"en":"...","hi":"..."}]}.',
 ].join(' ');
 
 function snapshotBall(ball) {
@@ -142,7 +144,6 @@ export function createCommentaryBatcher({
       }
       handledSeqs.add(item.seq);
 
-      const cleanLine = normalizeCommentaryLine(item.commentary);
       const allowed = buildAllowedNumbersForBall(ball);
       if (ball.kind === 'snapshot' && typeof ball.commentary === 'string') {
         const verifiedTokens = ball.commentary.match(/\d+(?:\.\d+)?/g) ?? [];
@@ -152,8 +153,26 @@ export function createCommentaryBatcher({
       }
       const context = buildBallValidationContext(ball);
 
-      if (hasInvalidNumber(cleanLine, allowed, context)) {
-        continue; // Silently discard invalid lines and keep the instant template line.
+      // Validate English and Hinglish INDEPENDENTLY; only persist/broadcast passing field(s).
+      const rawEn = item.en ?? item.commentary;
+      const fields = {};
+
+      if (typeof rawEn === 'string') {
+        const cleanEn = normalizeCommentaryLine(rawEn);
+        if (cleanEn && !hasInvalidNumber(cleanEn, allowed, context)) {
+          fields.commentary = cleanEn;
+        }
+      }
+
+      if (typeof item.hi === 'string') {
+        const cleanHi = normalizeCommentaryLine(item.hi);
+        if (cleanHi && !hasInvalidNumber(cleanHi, allowed, context, { hinglish: true })) {
+          fields.commentaryHinglish = cleanHi;
+        }
+      }
+
+      if (Object.keys(fields).length === 0) {
+        continue; // Keep instant template lines untouched when neither language passes.
       }
 
       try {
@@ -161,7 +180,7 @@ export function createCommentaryBatcher({
         await updateBallCommentary({
           matchId: ball.matchId,
           seq: ball.seq,
-          commentary: cleanLine,
+          ...fields,
         });
 
         onCommentary({
@@ -169,7 +188,7 @@ export function createCommentaryBatcher({
           payload: {
             type: 'commentary',
             seq: ball.seq,
-            commentary: cleanLine,
+            ...fields,
           },
         });
       } catch (err) {

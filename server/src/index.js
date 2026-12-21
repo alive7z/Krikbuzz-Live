@@ -119,8 +119,17 @@ async function start() {
     const commentaryBatcher = createCommentaryBatcher({
       getClientCount: (matchId) =>
         isCluster ? 1 : hub?.getClientCount(matchId) ?? 0,
-      updateBallCommentary: ({ matchId, seq, commentary }) =>
-        Ball.updateOne({ matchId, seq }, { $set: { commentary } }),
+      updateBallCommentary: ({ matchId, seq, commentary, commentaryHinglish }) => {
+        const partial = {};
+        if (typeof commentary === 'string' && commentary) {
+          partial.commentary = commentary;
+        }
+        if (typeof commentaryHinglish === 'string' && commentaryHinglish) {
+          partial.commentaryHinglish = commentaryHinglish;
+        }
+        if (Object.keys(partial).length === 0) return Promise.resolve();
+        return Ball.updateOne({ matchId, seq }, { $set: partial });
+      },
       onCommentary: ({ matchId, payload }) => publishEvent(matchId, payload),
     });
 
