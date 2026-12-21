@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_BALLS_IN_MEMORY,
+  MAX_CHAT_MESSAGES_IN_MEMORY,
   computeReconnectDelay,
   getCurrentOverBalls,
   getInitialSince,
   mergeBalls,
+  mergeChatMessage,
+  patchBallCommentary,
 } from '../../client/src/utils/matchState.js';
 
 function ball(seq, innings = 1, over = 1, runs = 1, extraType = null) {
@@ -97,5 +100,42 @@ describe('client matchState helpers', () => {
       expect(high).toBeLessThan(24_000);
       expect(high).toBeLessThanOrEqual(19_500);
     }
+  });
+
+  it('patchBallCommentary updates matching ball in place without duplicating rows', () => {
+    const initial = [
+      { ...ball(2), commentary: 'Template 2' },
+      { ...ball(1), commentary: 'Template 1' },
+    ];
+
+    const updated = patchBallCommentary(initial, { seq: 1, commentary: 'AI line 1' });
+    expect(updated).toHaveLength(2);
+    expect(updated[0].commentary).toBe('Template 2');
+    expect(updated[1].commentary).toBe('AI line 1');
+
+    // No-op when seq missing or commentary unchanged
+    expect(patchBallCommentary(updated, { seq: 99, commentary: 'No match' })).toBe(updated);
+    expect(patchBallCommentary(updated, { seq: 1, commentary: 'AI line 1' })).toBe(updated);
+  });
+
+  it('mergeChatMessage deduplicates by id and caps list length', () => {
+    let list = [];
+    const m1 = { id: 'm1', name: 'A', text: 'Hi' };
+    const m2 = { id: 'm2', name: 'B', text: 'Hello' };
+
+    list = mergeChatMessage(list, m1);
+    list = mergeChatMessage(list, m2);
+    expect(list.map((m) => m.id)).toEqual(['m1', 'm2']);
+
+    // Duplicate id returns same reference unchanged
+    expect(mergeChatMessage(list, { ...m1 })).toBe(list);
+
+    let big = [];
+    for (let i = 1; i <= MAX_CHAT_MESSAGES_IN_MEMORY + 10; i += 1) {
+      big = mergeChatMessage(big, { id: `id-${i}`, text: `msg ${i}` });
+    }
+    expect(big).toHaveLength(MAX_CHAT_MESSAGES_IN_MEMORY);
+    expect(big[0].id).toBe('id-11');
+    expect(big.at(-1).id).toBe(`id-${MAX_CHAT_MESSAGES_IN_MEMORY + 10}`);
   });
 });
