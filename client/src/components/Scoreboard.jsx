@@ -166,6 +166,7 @@ export default function Scoreboard({
   loading,
   socketStatus,
   currentOverBalls = [],
+  scorecard = null,
 }) {
   if (loading && !match) {
     return <ScoreboardSkeleton />;
@@ -187,7 +188,7 @@ export default function Scoreboard({
 
   return (
     <section
-      className="kb-stage p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] md:p-[var(--kb-space-8)] sticky md:static top-[var(--kb-header-height)] z-20"
+      className="kb-stage p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)]"
       aria-label="Match score stage"
     >
       {/* Top status row */}
@@ -323,6 +324,80 @@ export default function Scoreboard({
           </div>
         </div>
       </div>
+
+      {/* Live batters & bowler strip */}
+      {scorecard && (scorecard.batters?.length > 0 || scorecard.bowler) && (
+        <div
+          className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t grid grid-cols-1 sm:grid-cols-2 gap-[var(--kb-space-3)]"
+          style={{ borderColor: 'var(--kb-border)' }}
+          aria-label="Current batters and bowler"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <div
+              className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--kb-text-muted)' }}
+            >
+              <span>Batting</span>
+              <span style={{ fontVariantNumeric: 'tabular-nums' }}>R (B) · 4s · 6s</span>
+            </div>
+            {(scorecard.batters || []).map((b) => (
+              <div
+                key={b.name}
+                className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm"
+              >
+                <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
+                  {b.name}
+                  {b.onStrike && (
+                    <span
+                      className="ml-1 font-bold"
+                      style={{ color: 'var(--kb-focus)' }}
+                      aria-label="on strike"
+                    >
+                      *
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="shrink-0 font-semibold"
+                  style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {b.runs}
+                  <span style={{ color: 'var(--kb-text-secondary)' }}> ({b.balls})</span>
+                  <span className="text-xs ml-2" style={{ color: 'var(--kb-text-muted)' }}>
+                    {b.fours}·{b.sixes}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {scorecard.bowler && (
+            <div className="space-y-1.5 min-w-0 sm:border-l sm:pl-[var(--kb-space-4)]" style={{ borderColor: 'var(--kb-border)' }}>
+              <div
+                className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--kb-text-muted)' }}
+              >
+                <span>Bowling</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>W-R (Ov)</span>
+              </div>
+              <div className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm">
+                <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
+                  {scorecard.bowler.name}
+                </span>
+                <span
+                  className="shrink-0 font-semibold"
+                  style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {scorecard.bowler.wickets}-{scorecard.bowler.runs}
+                  <span style={{ color: 'var(--kb-text-secondary)' }}>
+                    {' '}({scorecard.bowler.overs})
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* This over circles strip */}
       <div className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t" style={{ borderColor: 'var(--kb-border)' }}>
