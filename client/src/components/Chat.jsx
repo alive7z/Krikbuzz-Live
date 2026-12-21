@@ -14,6 +14,8 @@ function formatTime(isoString) {
 export default function Chat({
   messages = [],
   loading = false,
+  error: loadError = '',
+  onRetry,
   user,
   token,
   onOpenAuth,
@@ -115,6 +117,25 @@ export default function Chat({
       </div>
 
       {/* Public message stream */}
+      {loadError && (
+        <div
+          className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]"
+          role="alert"
+        >
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="kb-btn-secondary"
+              style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       <div
         className="overflow-y-auto space-y-[var(--kb-space-2)] pr-1"
         style={{ minHeight: '12rem', maxHeight: '22rem' }}
@@ -193,8 +214,8 @@ export default function Chat({
                     </span>
                   </div>
                   <p
-                    className="mt-1 text-sm leading-snug break-words"
-                    style={{ color: 'var(--kb-text)' }}
+                    className="mt-1 text-sm leading-snug"
+                    style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
                   >
                     {msg.text}
                   </p>
