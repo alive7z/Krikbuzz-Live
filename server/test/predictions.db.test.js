@@ -416,7 +416,10 @@ describe('Prediction persistence, scoring, voiding, and leaderboard', () => {
     expect(board.some((r) => r.name === 'Ghost')).toBe(false);
     for (const row of board) {
       expect(Object.keys(row).sort()).toEqual([
+        'badges',
+        'bestStreak',
         'correctCount',
+        'currentStreak',
         'name',
         'points',
         'predictionsCount',

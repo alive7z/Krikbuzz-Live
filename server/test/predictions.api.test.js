@@ -277,6 +277,9 @@ describe('Predictions and Leaderboard REST API', () => {
           points: 10,
           correctCount: 1,
           predictionsCount: 1,
+          currentStreak: 1,
+          bestStreak: 1,
+          badges: [],
         },
       ]);
       expect('email' in res.body.leaderboard[0]).toBe(false);
