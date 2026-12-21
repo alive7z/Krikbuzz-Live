@@ -10,6 +10,10 @@ export function errorHandler(err, req, res, _next) {
     return res.status(400).json({ error: 'Invalid JSON' });
   }
 
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ error: 'Request body too large' });
+  }
+
   const rawStatus = Number(err?.status ?? err?.statusCode ?? 500);
   const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
 
