@@ -8,6 +8,7 @@
     "start": "node src/index.js",
     "test": "vitest run",
     "seed:admin": "node src/scripts/seedAdmin.js",
+    "seed:match": "node src/scripts/seedMatch.js",
     "check:ai": "node src/scripts/checkAi.js"
   },
   "dependencies": {
