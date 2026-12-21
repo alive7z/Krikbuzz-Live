@@ -126,7 +126,6 @@ export default function Predict({
   const cycle = match?.cycle ?? 1;
   const innings = match?.innings ?? 1;
   const nextPredictOver = match ? match.nextPredictOver ?? null : null;
-  const isPreviewMode = !token;
 
   const existingForNextOver =
     nextPredictOver !== null
@@ -139,7 +138,7 @@ export default function Predict({
       : null;
 
   const formDisabled =
-    isPreviewMode ||
+    !token ||
     submitting ||
     nextPredictOver === null ||
     Boolean(existingForNextOver);
@@ -220,20 +219,6 @@ export default function Predict({
         >
           10 pts exact · 3 pts neighbouring bucket · 0 otherwise. Locks before ball 1.
         </p>
-
-        {isPreviewMode && (
-          <div className="kb-notice mt-[var(--kb-space-4)] flex flex-wrap items-center justify-between gap-[var(--kb-space-3)]" role="status">
-            <span>Preview mode has no server token. Log in to lock a real prediction.</span>
-            <button
-              type="button"
-              onClick={() => onOpenAuth('login')}
-              className="kb-btn-secondary"
-              style={{ padding: 'var(--kb-space-1) var(--kb-space-3)', fontSize: '0.8125rem' }}
-            >
-              Log in
-            </button>
-          </div>
-        )}
 
         {nextPredictOver === null ? (
           <div className="kb-notice mt-[var(--kb-space-4)]" role="status">
