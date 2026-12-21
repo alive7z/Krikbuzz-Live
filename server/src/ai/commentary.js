@@ -1,0 +1,249 @@
+import { z } from 'zod';
+import defaultGateway, { parseJsonSafe } from './gateway.js';
+import {
+  buildAllowedNumbersForBall,
+  buildBallValidationContext,
+  hasInvalidNumber,
+} from './numberCheck.js';
+
+const MAX_COMMENTARY_LENGTH = 160;
+
+const commentaryResponseSchema = z.object({
+  lines: z.array(
+    z.object({
+      seq: z.number().int(),
+      commentary: z.string(),
+    })
+  ),
+});
+
+const COMMENTARY_SYSTEM_PROMPT = [
+  'You are a crisp T20 cricket broadcast commentator.',
+  'Given 6 verified ball snapshots, write exactly 1 punchy broadcast line per ball (max 140 chars).',
+  'ONLY use numbers, scores, overs, and facts present in each ball snapshot.',
+  'NEVER invent stats, records, distances, speeds, streaks, or milestones (no fifty/century/hat-trick unless explicitly shown).',
+  'Do NOT include HTML tags or change any seq number.',
+  'Reply ONLY with strict JSON: {"lines":[{"seq":123,"commentary":"..."}]}.',
+].join(' ');
+
+function snapshotBall(ball) {
+  return {
+    matchId: ball.matchId,
+    seq: ball.seq,
+    innings: ball.innings,
+    over: ball.over,
+    ball: ball.ball,
+    batter: ball.batter,
+    bowler: ball.bowler,
+    runs: ball.runs,
+    batRuns: ball.batRuns,
+    extraRuns: ball.extraRuns ?? 0,
+    extraType: ball.extraType ?? null,
+    legal: Boolean(ball.legal),
+    wicket: ball.wicket ? { kind: ball.wicket.kind, playerOut: ball.wicket.playerOut } : null,
+    score: ball.score
+      ? {
+          runs: ball.score.runs,
+          wickets: ball.score.wickets,
+          overs: ball.score.overs,
+          runRate: ball.score.runRate,
+        }
+      : null,
+    commentary: ball.commentary,
+  };
+}
+
+function buildCommentaryUserPrompt(balls) {
+  const facts = balls.map((b) => ({
+    seq: b.seq,
+    over: b.over,
+    ball: b.ball,
+    batter: b.batter,
+    bowler: b.bowler,
+    runs: b.runs,
+    batRuns: b.batRuns,
+    extraType: b.extraType,
+    wicket: b.wicket,
+    score: b.score,
+    template: b.commentary,
+  }));
+
+  return `Rewrite commentary for these ${balls.length} deliveries:\n${JSON.stringify({ balls: facts })}`;
+}
+
+function normalizeCommentaryLine(rawLine) {
+  return String(rawLine ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_COMMENTARY_LENGTH)
+    .trim();
+}
+
+export function createCommentaryBatcher({
+  gateway = defaultGateway,
+  getClientCount = () => 0,
+  onCommentary = () => {},
+  updateBallCommentary = async () => {},
+  batchSize = 6,
+  maxPendingBatches = 2,
+  timeoutMs = 8000,
+  logger = console,
+} = {}) {
+  const buffers = new Map(); // matchId -> Array<ballSnapshot>
+  const pendingQueue = []; // Array<{ matchId, balls }>
+  let activeDrain = null;
+
+  function safeClientCount(matchId) {
+    try {
+      const count = getClientCount(matchId);
+      return Number.isFinite(count) ? count : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  async function processBatch(batch) {
+    const { matchId, balls } = batch;
+
+    // Re-check viewer count right before spending AI quota.
+    if (safeClientCount(matchId) <= 0) {
+      return;
+    }
+
+    const result = await gateway.callAI({
+      feature: 'commentary',
+      systemPrompt: COMMENTARY_SYSTEM_PROMPT,
+      userPrompt: buildCommentaryUserPrompt(balls),
+      timeoutMs,
+      jsonMode: true,
+      temperature: 0.4,
+    });
+
+    if (!result?.ok || typeof result.text !== 'string') {
+      logger?.warn?.(`[commentary] skipped batch (${result?.reason || 'ai_unavailable'})`);
+      return;
+    }
+
+    const rawJson = parseJsonSafe(result.text);
+    const parsed = commentaryResponseSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      logger?.warn?.('[commentary] skipped batch (invalid_ai_json)');
+      return;
+    }
+
+    const bySeq = new Map(balls.map((b) => [b.seq, b]));
+    const handledSeqs = new Set();
+
+    for (const item of parsed.data.lines) {
+      const ball = bySeq.get(item.seq);
+      if (!ball || handledSeqs.has(item.seq)) {
+        continue; // Ignore unknown, invented, or duplicate seq values.
+      }
+      handledSeqs.add(item.seq);
+
+      const cleanLine = normalizeCommentaryLine(item.commentary);
+      const allowed = buildAllowedNumbersForBall(ball);
+      const context = buildBallValidationContext(ball);
+
+      if (hasInvalidNumber(cleanLine, allowed, context)) {
+        continue; // Silently discard invalid lines and keep the instant template line.
+      }
+
+      try {
+        // SAVE FIRST so WS replay and REST reads match live broadcasts.
+        await updateBallCommentary({
+          matchId: ball.matchId,
+          seq: ball.seq,
+          commentary: cleanLine,
+        });
+
+        onCommentary({
+          matchId: ball.matchId,
+          payload: {
+            type: 'commentary',
+            seq: ball.seq,
+            commentary: cleanLine,
+          },
+        });
+      } catch (err) {
+        logger?.warn?.(
+          `[commentary] update/broadcast failed for seq ${ball.seq}: ${err?.message || 'unknown error'}`
+        );
+      }
+    }
+  }
+
+  function startDrain() {
+    if (activeDrain) return activeDrain;
+
+    activeDrain = (async () => {
+      while (pendingQueue.length > 0) {
+        const batch = pendingQueue.shift();
+        try {
+          await processBatch(batch);
+        } catch (err) {
+          logger?.warn?.(
+            `[commentary] batch drain failed: ${err?.message || 'unknown error'}`
+          );
+        }
+      }
+    })().finally(() => {
+      activeDrain = null;
+    });
+
+    return activeDrain;
+  }
+
+  function enqueue(ball) {
+    try {
+      if (!ball || typeof ball !== 'object' || !ball.matchId || typeof ball.seq !== 'number') {
+        return;
+      }
+
+      const { matchId } = ball;
+      if (safeClientCount(matchId) <= 0) {
+        buffers.delete(matchId);
+        return;
+      }
+
+      let buffer = buffers.get(matchId);
+      if (!buffer) {
+        buffer = [];
+        buffers.set(matchId, buffer);
+      }
+
+      buffer.push(snapshotBall(ball));
+
+      if (buffer.length >= batchSize) {
+        const balls = buffer.splice(0, batchSize);
+        if (buffer.length === 0) {
+          buffers.delete(matchId);
+        }
+
+        // Drop oldest pending batch so stale commentary never piles up behind slow AI.
+        while (pendingQueue.length >= maxPendingBatches) {
+          pendingQueue.shift();
+        }
+        pendingQueue.push({ matchId, balls });
+        startDrain();
+      }
+    } catch (err) {
+      logger?.warn?.(`[commentary] enqueue failed: ${err?.message || 'unknown error'}`);
+    }
+  }
+
+  function flushWait() {
+    return activeDrain ?? Promise.resolve();
+  }
+
+  function clear() {
+    buffers.clear();
+    pendingQueue.length = 0;
+  }
+
+  return {
+    enqueue,
+    flushWait,
+    clear,
+  };
+}
