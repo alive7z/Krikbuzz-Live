@@ -36,7 +36,7 @@ function makeBall(seq, overrides = {}) {
   };
 }
 
-describe('AI innings summary', () => {
+describe('AI innings summary (G2 hardened)', () => {
   let mongoServer;
 
   beforeAll(async () => {
@@ -53,8 +53,25 @@ describe('AI innings summary', () => {
     await seedMatch();
   });
 
-  it('pickInningsHighlights selects top scorer, best bowler (excluding run-outs), and biggest over', () => {
-    const balls = [
+  it('returns null on 0 legal balls / 0 runs and filters out snapshot rows and wrong cycles', () => {
+    expect(pickInningsHighlights([], { cycle: 1, innings: 1 })).toBeNull();
+    expect(
+      pickInningsHighlights(
+        [makeBall(1, { kind: 'snapshot', batter: '—', bowler: '—', runs: 10 })],
+        { cycle: 1, innings: 1 }
+      )
+    ).toBeNull();
+    expect(
+      pickInningsHighlights(
+        [makeBall(1, { cycle: 2, innings: 1, runs: 6, batRuns: 6 })],
+        { cycle: 1, innings: 1 }
+      )
+    ).toBeNull();
+  });
+
+  it('pickInningsHighlights excludes run-outs from best bowler and prefers >=6-ball spell on 0 wickets', () => {
+    // Run-out excluded
+    const ballsWithRunOut = [
       makeBall(1, { over: 1, ball: 1, batter: 'A. Rao', bowler: 'K. Singh', runs: 4, batRuns: 4 }),
       makeBall(2, { over: 1, ball: 2, batter: 'A. Rao', bowler: 'K. Singh', runs: 6, batRuns: 6 }),
       makeBall(3, {
@@ -67,11 +84,29 @@ describe('AI innings summary', () => {
       }),
     ];
 
-    const facts = pickInningsHighlights(balls, { cycle: 1, innings: 1 });
+    const facts = pickInningsHighlights(ballsWithRunOut, { cycle: 1, innings: 1 });
     expect(facts.score).toEqual({ runs: 10, wickets: 2, overs: '0.4', runRate: 15 });
     expect(facts.topScorer).toMatchObject({ name: 'A. Rao', runs: 10, ballsFaced: 3 });
     expect(facts.bestBowler).toMatchObject({ name: 'D. Chahar', wickets: 1, runsConceded: 0 });
     expect(facts.biggestOver).toEqual({ over: 1, runs: 10, wickets: 1 });
+
+    // 0-wicket innings: 0/0 off 1 ball must NOT beat 0/4 off 6 legal balls
+    const zeroWicketBalls = [
+      makeBall(1, { over: 1, ball: 1, bowler: 'Full Spell', runs: 1, batRuns: 1 }),
+      makeBall(2, { over: 1, ball: 2, bowler: 'Full Spell', runs: 1, batRuns: 1 }),
+      makeBall(3, { over: 1, ball: 3, bowler: 'Full Spell', runs: 1, batRuns: 1 }),
+      makeBall(4, { over: 1, ball: 4, bowler: 'Full Spell', runs: 1, batRuns: 1 }),
+      makeBall(5, { over: 1, ball: 5, bowler: 'Full Spell', runs: 0, batRuns: 0 }),
+      makeBall(6, { over: 1, ball: 6, bowler: 'Full Spell', runs: 0, batRuns: 0 }),
+      makeBall(7, { over: 2, ball: 1, bowler: 'One Ball', runs: 0, batRuns: 0 }),
+    ];
+    const zeroFacts = pickInningsHighlights(zeroWicketBalls, { cycle: 1, innings: 1 });
+    expect(zeroFacts.bestBowler).toMatchObject({
+      name: 'Full Spell',
+      wickets: 0,
+      legalBalls: 6,
+      overs: '1.0',
+    });
   });
 
   it('uses AI wording on valid numbers with feature="summary", saves first, then broadcasts', async () => {
@@ -111,20 +146,22 @@ describe('AI innings summary', () => {
     });
 
     expect(summary.source).toBe('ai');
+    expect(summary.total).toBe('10/1');
+    expect(summary.overs).toBe('0.2');
     expect(summary.highlights).toHaveLength(3);
     expect(order).toEqual(['db:ai', 'ws:innings_summary:ai']);
   });
 
-  it('rejects invented numbers in AI summary and falls back to the deterministic template', async () => {
+  it('rejects ONLY failing lines (invented number, false century, HTML) while preserving passing sibling lines', async () => {
     const callAI = vi.fn(async () => ({
       ok: true,
       provider: 'gemini',
       text: JSON.stringify({
-        headline: 'A commanding display!',
+        headline: 'A commanding century display!', // false century -> template fallback!
         highlights: [
-          'A. Rao smashed 88 runs!', // hallucinated number!
-          'K. Singh conceded 10 runs.',
-          'Over 1 produced 10 runs.',
+          'A. Rao smashed 88 runs!', // hallucinated number -> template fallback!
+          'K. Singh bowled <b>brilliantly</b>.', // HTML tag -> template fallback!
+          'Over 1 produced 10 runs.', // valid -> kept!
         ],
       }),
     }));
@@ -147,9 +184,43 @@ describe('AI innings summary', () => {
       logger: { warn: vi.fn() },
     });
 
-    expect(summary.source).toBe('template');
+    expect(summary.source).toBe('ai');
     expect(summary.headline).toBe(expectedTemplate.headline);
-    expect(summary.highlights).toEqual(expectedTemplate.highlights);
+    expect(summary.highlights[0]).toBe(expectedTemplate.highlights[0]);
+    expect(summary.highlights[1]).toBe(expectedTemplate.highlights[1]);
+    expect(summary.highlights[2]).toBe('Over 1 produced 10 runs.');
+  });
+
+  it('falls back cleanly when AI is disabled and never overwrites Match.state on async save', async () => {
+    // Seed live innings 2 state in MongoDB before summary finishes saving.
+    await Match.updateOne(
+      { _id: 'demo' },
+      { $set: { state: { innings: 2, runs: 18, wickets: 1 } } }
+    );
+
+    const summary = await generateInningsSummary({
+      matchId: 'demo',
+      cycle: 1,
+      innings: 1,
+      gateway: {
+        callAI: vi.fn(async () => ({ ok: false, text: null, provider: null, reason: 'disabled' })),
+      },
+      loadInningsBalls: async () => [
+        makeBall(1, { runs: 6, batRuns: 6 }),
+        makeBall(2, { runs: 4, batRuns: 4 }),
+      ],
+      onSummary: () => {},
+      logger: { warn: vi.fn() },
+    });
+
+    expect(summary.source).toBe('template');
+
+    const stored = await Match.findById('demo').lean();
+    // Live Match.state MUST be completely untouched by top-level $set: { lastSummary }!
+    expect(stored.state.innings).toBe(2);
+    expect(stored.state.runs).toBe(18);
+    expect(stored.state.wickets).toBe(1);
+    expect(stored.lastSummary.innings).toBe(1);
   });
 
   it('persists summary on innings end via simulator and exposes lastSummary in GET /api/matches', async () => {
