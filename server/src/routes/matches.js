@@ -4,7 +4,7 @@ import { createGzip } from 'node:zlib';
 import { Router } from 'express';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
-import { getScoreSummary } from '../domain/stats.js';
+import { computeScorecard, getScoreSummary } from '../domain/stats.js';
 
 const STRICT_NON_NEG_INT = /^\d+$/;
 
@@ -81,11 +81,43 @@ function toPublicMatch(match) {
 
 export function createMatchesRouter() {
   const router = Router();
+  // Cache scorecard per matchId until lastSeq or cycle changes.
+  const scorecardCache = new Map();
 
   router.get('/', async (req, res, next) => {
     try {
       const docs = await Match.find({}).sort({ _id: 1 }).lean();
       return res.status(200).json({ matches: docs.map(toPublicMatch) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.get('/:id/scorecard', async (req, res, next) => {
+    try {
+      const matchId = req.params.id;
+      const match = await Match.findById(matchId).lean();
+      if (!match) {
+        return res.status(404).json({ error: 'Match not found' });
+      }
+
+      const lastSeq = match.lastSeq ?? 0;
+      const cycle = match.cycle ?? 1;
+      const cached = scorecardCache.get(matchId);
+      if (cached && cached.lastSeq === lastSeq && cached.cycle === cycle) {
+        return res.status(200).json(cached.payload);
+      }
+
+      const cycleBalls = await Ball.find({ matchId, cycle })
+        .sort({ seq: 1 })
+        .lean();
+
+      const payload = {
+        ...computeScorecard(cycleBalls, match),
+        lastSeq,
+      };
+      scorecardCache.set(matchId, { lastSeq, cycle, payload });
+      return res.status(200).json(payload);
     } catch (err) {
       return next(err);
     }
