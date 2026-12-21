@@ -1,6 +1,7 @@
 // Centralized AI gateway for all LLM calls in Krikbuzz Live.
 // Enforces provider headers (never query-string keys), shared timeouts,
-// automatic Gemini -> Groq fallback, and per-feature UTC-day budgets.
+// automatic Gemini -> Groq fallback, parameter compatibility retries,
+// truncation checks, throttled warnings, and per-feature UTC-day budgets.
 
 export const AI_FEATURES = Object.freeze([
   'moderation',
@@ -9,15 +10,18 @@ export const AI_FEATURES = Object.freeze([
   'summary',
 ]);
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
-const DEFAULT_GROQ_MODEL = 'llama-3.1-8b-instant';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const MIN_FALLBACK_TIME_MS = 600;
+const MIN_RETRY_TIME_MS = 400;
+const MAX_OUTPUT_TOKENS = 1024;
+const WARN_THROTTLE_MS = 60_000;
 
-const DEFAULT_BUDGETS = Object.freeze({
-  moderation: 200,
-  commentary: 200,
-  ask: 150,
+export const DEFAULT_BUDGETS = Object.freeze({
+  moderation: 500,
+  commentary: 2000,
+  ask: 500,
   summary: 100,
 });
 
@@ -37,17 +41,24 @@ function getUtcDay(nowMs) {
 }
 
 function extractGeminiText(data) {
-  const parts = data?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return '';
-  return parts
-    .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-    .join('')
-    .trim();
+  const candidate = data?.candidates?.[0];
+  const finishReason = candidate?.finishReason;
+  const parts = candidate?.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts
+        .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+        .join('')
+        .trim()
+    : '';
+  return { text, truncated: finishReason === 'MAX_TOKENS' };
 }
 
 function extractGroqText(data) {
-  const content = data?.choices?.[0]?.message?.content;
-  return typeof content === 'string' ? content.trim() : '';
+  const choice = data?.choices?.[0];
+  const finishReason = choice?.finish_reason;
+  const content = choice?.message?.content;
+  const text = typeof content === 'string' ? content.trim() : '';
+  return { text, truncated: finishReason === 'length' };
 }
 
 function safeReason(err, timedOut) {
@@ -64,7 +75,20 @@ function sanitizeDetail(text, secrets) {
       cleaned = cleaned.replaceAll(secret, '[REDACTED]');
     }
   }
-  return cleaned.replace(/https?:\/\/\S+/gi, '[URL]');
+  return cleaned.replace(/https?:\/\/\S+/gi, '[URL]').replace(/\s+/g, ' ').trim();
+}
+
+async function readErrorMessage(response, secrets) {
+  try {
+    const data = await response.json();
+    const raw = data?.error?.message || data?.message || '';
+    if (raw) {
+      return sanitizeDetail(raw, secrets).slice(0, 200);
+    }
+  } catch {
+    // Ignore non-JSON error bodies.
+  }
+  return '';
 }
 
 /**
@@ -128,6 +152,7 @@ export function createAiGateway(options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const clockFn = options.clockFn ?? (() => Date.now());
   const logger = options.logger ?? console;
+  const onDiagnostic = typeof options.onDiagnostic === 'function' ? options.onDiagnostic : null;
 
   const limits = {
     moderation: parseBudget(env.AI_BUDGET_MODERATION, DEFAULT_BUDGETS.moderation),
@@ -144,6 +169,9 @@ export function createAiGateway(options = {}) {
     summary: 0,
   };
 
+  // Throttle warning logs to at most once per minute per feature+provider.
+  const lastWarnAt = new Map();
+
   function syncBudgetDay() {
     const today = getUtcDay(clockFn());
     if (today !== budgetDay) {
@@ -157,9 +185,35 @@ export function createAiGateway(options = {}) {
     }
   }
 
-  function logFailure(feature, provider, reason, secrets) {
+  function logFailure(feature, provider, detail, secrets) {
+    const clean = sanitizeDetail(detail, secrets);
+    onDiagnostic?.({ feature, provider, detail: clean });
     if (!logger || typeof logger.warn !== 'function') return;
-    logger.warn(`[ai] ${feature} ${provider} failed: ${sanitizeDetail(reason, secrets)}`);
+    const key = `${feature}:${provider}`;
+    const now = clockFn();
+    const prev = lastWarnAt.get(key);
+    if (prev !== undefined && now - prev < WARN_THROTTLE_MS) {
+      return;
+    }
+    lastWarnAt.set(key, now);
+    logger.warn(`[ai] ${feature} ${provider} failed: ${clean}`);
+  }
+
+  function buildGeminiBody({ systemPrompt, userPrompt, jsonMode, temperature, minimal }) {
+    const generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
+    if (!minimal) {
+      generationConfig.temperature = temperature;
+      if (jsonMode) {
+        generationConfig.responseMimeType = 'application/json';
+      }
+    }
+    return {
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig,
+      ...(systemPrompt
+        ? { systemInstruction: { parts: [{ text: systemPrompt }] } }
+        : {}),
+    };
   }
 
   async function callGemini({
@@ -170,23 +224,18 @@ export function createAiGateway(options = {}) {
     userPrompt,
     jsonMode,
     temperature,
-    remainingMs,
+    deadline,
     secrets,
+    minimal = false,
   }) {
+    const remainingMs = deadline - clockFn();
+    if (remainingMs <= 0) {
+      return { ok: false, text: null, provider: null, reason: 'timeout' };
+    }
+
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
-
-    const body = {
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature,
-        ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-      },
-      ...(systemPrompt
-        ? { systemInstruction: { parts: [{ text: systemPrompt }] } }
-        : {}),
-    };
 
     try {
       const { response } = await fetchWithHardTimeout(
@@ -198,19 +247,42 @@ export function createAiGateway(options = {}) {
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
           },
-          body: JSON.stringify(body),
+          body: JSON.stringify(
+            buildGeminiBody({ systemPrompt, userPrompt, jsonMode, temperature, minimal })
+          ),
         },
         remainingMs
       );
 
       if (!response?.ok) {
-        const reason = `http_${response?.status ?? 'error'}`;
-        logFailure(feature, 'gemini', reason, secrets);
+        const status = response?.status ?? 'error';
+        // Retry once without optional settings (temperature / responseMimeType) if the model rejected them.
+        if (!minimal && status === 400 && deadline - clockFn() >= MIN_RETRY_TIME_MS) {
+          return callGemini({
+            feature,
+            apiKey,
+            model,
+            systemPrompt,
+            userPrompt,
+            jsonMode,
+            temperature,
+            deadline,
+            secrets,
+            minimal: true,
+          });
+        }
+        const apiMsg = response ? await readErrorMessage(response, secrets) : '';
+        const reason = `http_${status}`;
+        logFailure(feature, 'gemini', apiMsg ? `${reason}: ${apiMsg}` : reason, secrets);
         return { ok: false, text: null, provider: null, reason };
       }
 
       const data = await response.json();
-      const text = extractGeminiText(data);
+      const { text, truncated } = extractGeminiText(data);
+      if (truncated) {
+        logFailure(feature, 'gemini', 'truncated_output', secrets);
+        return { ok: false, text: null, provider: null, reason: 'truncated' };
+      }
       if (!text) {
         logFailure(feature, 'gemini', 'empty_response', secrets);
         return { ok: false, text: null, provider: null, reason: 'empty_response' };
@@ -224,17 +296,7 @@ export function createAiGateway(options = {}) {
     }
   }
 
-  async function callGroq({
-    feature,
-    apiKey,
-    model,
-    systemPrompt,
-    userPrompt,
-    jsonMode,
-    temperature,
-    remainingMs,
-    secrets,
-  }) {
+  function buildGroqBody({ model, systemPrompt, userPrompt, jsonMode, temperature, minimal }) {
     const messages = [];
     if (systemPrompt) {
       messages.push({ role: 'system', content: systemPrompt });
@@ -243,10 +305,34 @@ export function createAiGateway(options = {}) {
 
     const body = {
       model,
-      temperature,
-      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
       messages,
     };
+    if (!minimal) {
+      body.temperature = temperature;
+      if (jsonMode) {
+        body.response_format = { type: 'json_object' };
+      }
+    }
+    return body;
+  }
+
+  async function callGroq({
+    feature,
+    apiKey,
+    model,
+    systemPrompt,
+    userPrompt,
+    jsonMode,
+    temperature,
+    deadline,
+    secrets,
+    minimal = false,
+  }) {
+    const remainingMs = deadline - clockFn();
+    if (remainingMs <= 0) {
+      return { ok: false, text: null, provider: null, reason: 'timeout' };
+    }
 
     try {
       const { response } = await fetchWithHardTimeout(
@@ -258,19 +344,42 @@ export function createAiGateway(options = {}) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
           },
-          body: JSON.stringify(body),
+          body: JSON.stringify(
+            buildGroqBody({ model, systemPrompt, userPrompt, jsonMode, temperature, minimal })
+          ),
         },
         remainingMs
       );
 
       if (!response?.ok) {
-        const reason = `http_${response?.status ?? 'error'}`;
-        logFailure(feature, 'groq', reason, secrets);
+        const status = response?.status ?? 'error';
+        // Retry once without optional settings (temperature / response_format) if the model rejected them.
+        if (!minimal && (status === 400 || status === 422) && deadline - clockFn() >= MIN_RETRY_TIME_MS) {
+          return callGroq({
+            feature,
+            apiKey,
+            model,
+            systemPrompt,
+            userPrompt,
+            jsonMode,
+            temperature,
+            deadline,
+            secrets,
+            minimal: true,
+          });
+        }
+        const apiMsg = response ? await readErrorMessage(response, secrets) : '';
+        const reason = `http_${status}`;
+        logFailure(feature, 'groq', apiMsg ? `${reason}: ${apiMsg}` : reason, secrets);
         return { ok: false, text: null, provider: null, reason };
       }
 
       const data = await response.json();
-      const text = extractGroqText(data);
+      const { text, truncated } = extractGroqText(data);
+      if (truncated) {
+        logFailure(feature, 'groq', 'truncated_output', secrets);
+        return { ok: false, text: null, provider: null, reason: 'truncated' };
+      }
       if (!text) {
         logFailure(feature, 'groq', 'empty_response', secrets);
         return { ok: false, text: null, provider: null, reason: 'empty_response' };
@@ -325,10 +434,6 @@ export function createAiGateway(options = {}) {
       let lastReason = 'provider_failed';
 
       if (geminiKey) {
-        const remainingForGemini = deadline - clockFn();
-        if (remainingForGemini <= 0) {
-          return { ok: false, text: null, provider: null, reason: 'timeout' };
-        }
         const geminiResult = await callGemini({
           feature,
           apiKey: geminiKey,
@@ -337,7 +442,7 @@ export function createAiGateway(options = {}) {
           userPrompt,
           jsonMode,
           temperature,
-          remainingMs: remainingForGemini,
+          deadline,
           secrets,
         });
         if (geminiResult.ok) {
@@ -349,9 +454,6 @@ export function createAiGateway(options = {}) {
       if (groqKey) {
         const remainingForGroq = deadline - clockFn();
         if (remainingForGroq >= MIN_FALLBACK_TIME_MS || !geminiKey) {
-          if (remainingForGroq <= 0) {
-            return { ok: false, text: null, provider: null, reason: 'timeout' };
-          }
           const groqResult = await callGroq({
             feature,
             apiKey: groqKey,
@@ -360,7 +462,7 @@ export function createAiGateway(options = {}) {
             userPrompt,
             jsonMode,
             temperature,
-            remainingMs: remainingForGroq,
+            deadline,
             secrets,
           });
           if (groqResult.ok) {
