@@ -9,6 +9,7 @@
     "start": "npm run start --prefix server",
     "test": "npm test --prefix server",
     "seed:admin": "npm run seed:admin --prefix server",
+    "seed:match": "npm run seed:match --prefix server",
     "check:ai": "npm run check:ai --prefix server"
   },
   "devDependencies": {
