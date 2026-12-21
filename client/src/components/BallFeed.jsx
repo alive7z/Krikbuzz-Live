@@ -109,6 +109,7 @@ export default function BallFeed({
   loading = false,
   isRealData = false,
   matchKey = 'demo',
+  onSpeakLatest = null,
 }) {
   const [showAllOvers, setShowAllOvers] = useState(false);
   const [filterKey, setFilterKey] = useState('all');
@@ -221,7 +222,26 @@ export default function BallFeed({
           Ball by Ball
         </h2>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {typeof onSpeakLatest === 'function' && (
+            <button
+              type="button"
+              onClick={() => onSpeakLatest(lang)}
+              className="kb-focusable inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+              style={{
+                minHeight: '1.75rem',
+                backgroundColor: 'var(--kb-bg-elevated)',
+                border: '1px solid var(--kb-border-strong)',
+                color: 'var(--kb-text)',
+                cursor: 'pointer',
+              }}
+              aria-label="Speak latest ball commentary"
+            >
+              <span aria-hidden="true">▶</span>
+              <span>Speak Latest</span>
+            </button>
+          )}
+
           <div
             role="group"
             aria-label="Commentary language"

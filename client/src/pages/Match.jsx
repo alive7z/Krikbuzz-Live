@@ -32,6 +32,15 @@ import {
   playMatchSound,
   unlockAndPingSound,
 } from '../utils/soundEffects.js';
+import {
+  VOICE_STORAGE_KEY,
+  getBallCommentaryText,
+  isVoiceCommentarySupported,
+  readStoredCommentaryLang,
+  speakCommentaryLine,
+  stopVoiceCommentary,
+  unlockVoiceCommentary,
+} from '../utils/voiceCommentary.js';
 
 const LIVE_SUB_TABS = [
   { id: 'feed', label: 'Feed' },
@@ -197,7 +206,17 @@ export default function Match({
       return false;
     }
   });
+  const [voiceEnabled, setVoiceEnabled] = useState(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    try {
+      return window.localStorage.getItem(VOICE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const voiceSupported = isVoiceCommentarySupported();
   const soundEnabledRef = useRef(soundEnabled);
+  const voiceEnabledRef = useRef(voiceEnabled);
   const maxSeqOnConnectRef = useRef(null);
   const lastSoundAtRef = useRef(0);
   const reactionBurstIdRef = useRef(0);
@@ -205,6 +224,17 @@ export default function Match({
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+  }, [voiceEnabled]);
+
+  // Immediately stop speech on unmount.
+  useEffect(() => {
+    return () => {
+      stopVoiceCommentary();
+    };
+  }, []);
 
   function handleToggleSound() {
     const next = !soundEnabled;
@@ -218,6 +248,23 @@ export default function Match({
     if (next) {
       // Synchronously unlock Web Audio inside the click gesture.
       unlockAndPingSound();
+    }
+  }
+
+  function handleToggleVoice() {
+    const next = !voiceEnabled;
+    setVoiceEnabled(next);
+    voiceEnabledRef.current = next;
+    try {
+      window.localStorage?.setItem(VOICE_STORAGE_KEY, next ? 'true' : 'false');
+    } catch {
+      // Ignore storage failures.
+    }
+    if (next) {
+      // Unlock speech synthesis strictly inside the user's click gesture.
+      unlockVoiceCommentary({ lang: readStoredCommentaryLang() });
+    } else {
+      stopVoiceCommentary();
     }
   }
 
@@ -335,6 +382,7 @@ export default function Match({
   const handleSelectOtherMatch = useCallback(
     (selected) => {
       if (!selected) return;
+      stopVoiceCommentary();
       viewingRealRef.current = true;
       setSelectedExternalMatch(selected);
       setScorecard(null);
@@ -349,6 +397,7 @@ export default function Match({
   );
 
   const handleBackToDemo = useCallback(() => {
+    stopVoiceCommentary();
     viewingRealRef.current = false;
     setSelectedExternalMatch(null);
     setScorecard(null);
@@ -630,6 +679,14 @@ export default function Match({
           if (soundEvent) {
             lastSoundAtRef.current = nowMs;
             playMatchSound(soundEvent);
+          }
+          // Speak ONLY fresh live demo balls — never initial replay or background demo on real views.
+          if (voiceEnabledRef.current && !viewingRealRef.current && isFreshLive) {
+            const lang = readStoredCommentaryLang();
+            const line = getBallCommentaryText(msg, lang);
+            if (line) {
+              speakCommentaryLine(line, { lang });
+            }
           }
           setMatch((prev) =>
             prev
@@ -1085,6 +1142,22 @@ export default function Match({
               isRealData={isRealData}
               matchKey={displayedExternalId || activeMatchId || 'demo'}
               loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
+              onSpeakLatest={
+                voiceSupported
+                  ? (activeLang) => {
+                      const latestBall = !isRealData && balls.length > 0 ? balls[0] : null;
+                      const text = latestBall
+                        ? getBallCommentaryText(latestBall, activeLang)
+                        : displayedMatch?.statusText ||
+                          (displayedMatch?.teams
+                            ? `${displayedMatch.teams.home?.shortName} vs ${displayedMatch.teams.away?.shortName}, ${displayedMatch.score?.runs ?? 0} for ${displayedMatch.score?.wickets ?? 0}.`
+                            : '');
+                      if (text) {
+                        speakCommentaryLine(text, { lang: activeLang });
+                      }
+                    }
+                  : null
+              }
             />
           </>
         )}
@@ -1197,6 +1270,34 @@ export default function Match({
                 </svg>
               )}
             </button>
+            {voiceSupported && (
+              <button
+                type="button"
+                onClick={handleToggleVoice}
+                aria-pressed={voiceEnabled}
+                aria-label={voiceEnabled ? 'Turn off voice commentary' : 'Turn on voice commentary'}
+                title="Browser voice commentary (EN / Hinglish)"
+                className="kb-focusable inline-flex items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold shrink-0"
+                style={{
+                  minHeight: '2.75rem',
+                  minWidth: '2.75rem',
+                  border: voiceEnabled
+                    ? '1px solid transparent'
+                    : '1px solid var(--kb-border-strong)',
+                  backgroundImage: voiceEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                  backgroundColor: voiceEnabled ? 'transparent' : 'var(--kb-bg-elevated)',
+                  color: 'var(--kb-text)',
+                  cursor: 'pointer',
+                }}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                </svg>
+                <span className="hidden sm:inline">Voice</span>
+              </button>
+            )}
             <TelemetryDrawer
               socketStatus={socketStatus}
               reconnectAttempt={reconnectAttempt}
