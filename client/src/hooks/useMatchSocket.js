@@ -7,6 +7,7 @@ const FORWARDED_EVENTS = new Set([
   'leaderboard',
   'chat',
   'commentary',
+  'innings_summary',
 ]);
 const RECONNECT_BANNER_DELAY_MS = 1200;
 
