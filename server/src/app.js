@@ -1,13 +1,16 @@
 import express from 'express';
 import helmet from 'helmet';
 import { createAuthRouter } from './routes/auth.js';
+import { createMatchesRouter } from './routes/matches.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 
-export function createApp({ jwtSecret, loginRateLimiter } = {}) {
+export function createApp({ jwtSecret, loginRateLimiter, simulator = null } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
+
+  app.locals.simulator = simulator;
 
   app.disable('x-powered-by');
   app.use(
@@ -30,6 +33,7 @@ export function createApp({ jwtSecret, loginRateLimiter } = {}) {
   });
 
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
+  app.use('/api/matches', createMatchesRouter());
   app.use('/api/matches', createSimulateRouter({ requireAuth }));
 
   app.use(notFoundHandler);
