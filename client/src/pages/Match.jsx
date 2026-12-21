@@ -113,46 +113,6 @@ function BrandMark() {
   );
 }
 
-function LoginPromptCard({ label, onOpenAuth }) {
-  return (
-    <div
-      className="kb-surface-card p-[var(--kb-space-6)] sm:p-[var(--kb-space-10)] text-center flex flex-col items-center justify-center"
-      style={{ minHeight: '14rem' }}
-    >
-      <h2
-        className="text-lg sm:text-xl font-bold tracking-tight"
-        style={{ color: 'var(--kb-text)' }}
-      >
-        Log in to use {label}
-      </h2>
-      <p
-        className="mt-[var(--kb-space-2)] max-w-md text-sm sm:text-base"
-        style={{ color: 'var(--kb-text-secondary)' }}
-      >
-        Anyone can follow the live score and leaderboard. Log in or sign up to join{' '}
-        {label.toLowerCase()}.
-      </p>
-      <div className="mt-[var(--kb-space-6)] flex flex-wrap items-center justify-center gap-[var(--kb-space-3)]">
-        <button
-          type="button"
-          onClick={() => onOpenAuth('login')}
-          className="kb-btn-primary"
-        >
-          Log in
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenAuth('signup')}
-          className="kb-btn-secondary"
-          style={{ padding: 'var(--kb-space-3) var(--kb-space-5)' }}
-        >
-          Sign up
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export default function Match({
   activeTab,
   onTabChange,
@@ -175,8 +135,10 @@ export default function Match({
   const [balls, setBalls] = useState([]);
   const [messages, setMessages] = useState([]);
   const [loadingChat, setLoadingChat] = useState(true);
+  const [chatError, setChatError] = useState('');
   const [leaderboard, setLeaderboard] = useState([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
+  const [leaderboardError, setLeaderboardError] = useState('');
   const [myPredictions, setMyPredictions] = useState([]);
   const [announcement, setAnnouncement] = useState('');
 
@@ -211,15 +173,19 @@ export default function Match({
   }, []);
 
   const fetchLeaderboard = useCallback(async () => {
+    setLeaderboardError('');
     try {
       const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/leaderboard`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        setLeaderboardError('Could not load leaderboard.');
+        return;
+      }
       const data = await res.json();
       if (Array.isArray(data.leaderboard)) {
         setLeaderboard(data.leaderboard);
       }
     } catch {
-      // Non-fatal: leaderboard updates again on over completion or reconnect.
+      setLeaderboardError('Network error while loading leaderboard.');
     } finally {
       setLoadingLeaderboard(false);
     }
@@ -234,6 +200,10 @@ export default function Match({
       const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/predictions/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        onLogout?.();
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.predictions)) {
@@ -242,12 +212,16 @@ export default function Match({
     } catch {
       // Non-fatal: user can still submit new predictions.
     }
-  }, [token]);
+  }, [token, onLogout]);
 
   const fetchChat = useCallback(async () => {
+    setChatError('');
     try {
       const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/chat?limit=50`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        setChatError('Could not load recent chat messages.');
+        return;
+      }
       const data = await res.json();
       if (Array.isArray(data.messages)) {
         setMessages((prev) => {
@@ -259,7 +233,7 @@ export default function Match({
         });
       }
     } catch {
-      // Non-fatal: chat updates again on new messages or reconnect.
+      setChatError('Network error while loading chat.');
     } finally {
       setLoadingChat(false);
     }
@@ -442,6 +416,11 @@ export default function Match({
           leaderboard={leaderboard}
           user={user}
           loading={loadingLeaderboard}
+          error={leaderboardError}
+          onRetry={() => {
+            setLoadingLeaderboard(true);
+            fetchLeaderboard();
+          }}
         />
       );
     }
@@ -451,6 +430,11 @@ export default function Match({
         <Chat
           messages={messages}
           loading={loadingChat}
+          error={chatError}
+          onRetry={() => {
+            setLoadingChat(true);
+            fetchChat();
+          }}
           user={user}
           token={token}
           onOpenAuth={onOpenAuth}
@@ -471,10 +455,6 @@ export default function Match({
       );
     }
 
-    if (!user) {
-      return <LoginPromptCard label={currentTab.label} onOpenAuth={onOpenAuth} />;
-    }
-
     return null;
   }
 
@@ -483,7 +463,7 @@ export default function Match({
       className="min-h-screen flex flex-col"
       style={{
         backgroundColor: 'var(--kb-bg)',
-        paddingBottom: 'calc(var(--kb-bottom-nav-height) + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: 'calc(var(--kb-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 1rem)',
       }}
     >
       {/* Top Header */}
@@ -698,6 +678,7 @@ export default function Match({
                   isActive ? 'kb-tab-active' : 'kb-tab-idle'
                 }`}
                 style={{
+                  minHeight: '2.75rem',
                   borderRadius: 'var(--kb-radius-md)',
                   border: 'none',
                   cursor: 'pointer',
