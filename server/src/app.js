@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { createAuthRouter } from './routes/auth.js';
 import { createMatchesRouter } from './routes/matches.js';
+import { createPredictionsRouter } from './routes/predictions.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
@@ -34,6 +35,7 @@ export function createApp({ jwtSecret, loginRateLimiter, simulator = null } = {}
 
   app.use('/api/auth', createAuthRouter({ jwtSecret, loginRateLimiter, requireAuth }));
   app.use('/api/matches', createMatchesRouter());
+  app.use('/api/matches', createPredictionsRouter({ requireAuth }));
   app.use('/api/matches', createSimulateRouter({ requireAuth }));
 
   app.use(notFoundHandler);
