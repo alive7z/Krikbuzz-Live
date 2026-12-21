@@ -251,12 +251,12 @@ Matches `.env.example`:
 | `BALL_INTERVAL_MS` | No | `2500` | Delay in milliseconds between simulated deliveries |
 | `AI_ENABLED` | No | `true` | Set to `false` to disable all gateway AI calls |
 | `GEMINI_API_KEY` | No | — | Primary AI provider key (sent in `x-goog-api-key` header) |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash-lite` | Gemini model ID (confirm current ID in Gemini console) |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model ID (confirm current ID in Gemini console) |
 | `GROQ_API_KEY` | No | — | Fallback AI provider key (`Authorization: Bearer`) |
-| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Groq model ID (confirm current ID in Groq console) |
-| `AI_BUDGET_MODERATION` | No | `200` | UTC-day AI call cap for chat moderation |
-| `AI_BUDGET_COMMENTARY` | No | `200` | UTC-day AI call cap for batched commentary |
-| `AI_BUDGET_ASK` | No | `150` | UTC-day AI call cap for Ask-the-match intent classification |
+| `GROQ_MODEL` | No | `openai/gpt-oss-20b` | Groq model ID (confirm current ID in Groq console) |
+| `AI_BUDGET_MODERATION` | No | `500` | UTC-day AI call cap for chat moderation |
+| `AI_BUDGET_COMMENTARY` | No | `2000` | UTC-day AI call cap for batched commentary |
+| `AI_BUDGET_ASK` | No | `500` | UTC-day AI call cap for Ask-the-match intent classification |
 | `CLIENT_ORIGIN` | No | `http://localhost:5173` | Optional client origin placeholder |
 
 ---
