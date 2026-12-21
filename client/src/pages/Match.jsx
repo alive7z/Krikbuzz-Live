@@ -940,6 +940,7 @@ export default function Match({
             <BallFeed
               balls={isRealData ? [] : balls}
               isRealData={isRealData}
+              matchKey={displayedExternalId || activeMatchId || 'demo'}
               loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
             />
           </>

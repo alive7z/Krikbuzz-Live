@@ -1,7 +1,18 @@
-import { useMemo, useState } from 'react';
-import { groupBallsByOver } from '../utils/matchState.js';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  countBallFilters,
+  filterBalls,
+  groupBallsByOver,
+} from '../utils/matchState.js';
 
 const DEFAULT_VISIBLE_OVERS = 3;
+
+const FILTER_CHIPS = [
+  { key: 'all', label: 'All' },
+  { key: 'wickets', label: 'Wickets', dotColor: 'var(--kb-wicket-red)' },
+  { key: 'boundaries', label: '4s & 6s' },
+  { key: 'extras', label: 'Extras' },
+];
 
 function getBadgeMeta(ball) {
   if (ball.wicket) {
@@ -83,28 +94,46 @@ function getBadgeMeta(ball) {
   };
 }
 
-export default function BallFeed({ balls = [], loading = false, isRealData = false }) {
+export default function BallFeed({
+  balls = [],
+  loading = false,
+  isRealData = false,
+  matchKey = 'demo',
+}) {
   const [showAllOvers, setShowAllOvers] = useState(false);
+  const [filterKey, setFilterKey] = useState('all');
 
-  const realBalls = useMemo(
-    () =>
-      (Array.isArray(balls) ? balls : []).filter(
-        (b) =>
-          b &&
-          b.kind !== 'snapshot' &&
-          b.batter &&
-          b.batter !== '—' &&
-          b.bowler &&
-          b.bowler !== '—'
-      ),
-    [balls]
+  useEffect(() => {
+    setFilterKey('all');
+    setShowAllOvers(false);
+  }, [matchKey]);
+
+  const counts = useMemo(() => countBallFilters(balls), [balls]);
+  const realBalls = useMemo(() => filterBalls(balls, 'all'), [balls]);
+  const filteredBalls = useMemo(
+    () => (filterKey === 'all' ? realBalls : filterBalls(realBalls, filterKey)),
+    [realBalls, filterKey]
   );
 
-  const overGroups = useMemo(() => groupBallsByOver(realBalls), [realBalls]);
-  const visibleGroups = showAllOvers
-    ? overGroups
-    : overGroups.slice(0, DEFAULT_VISIBLE_OVERS);
-  const hiddenOverCount = Math.max(0, overGroups.length - DEFAULT_VISIBLE_OVERS);
+  // Track total balls per innings:over so filtered headers show "showing M of N balls".
+  const totalPerOver = useMemo(() => {
+    const map = new Map();
+    for (const g of groupBallsByOver(realBalls)) {
+      map.set(g.key, g.balls.length);
+    }
+    return map;
+  }, [realBalls]);
+
+  const isFiltered = filterKey !== 'all';
+  const overGroups = useMemo(() => groupBallsByOver(filteredBalls), [filteredBalls]);
+  // CRITICAL: bypass collapsed over cap when filtered so every counted ball is visible.
+  const visibleGroups =
+    isFiltered || showAllOvers
+      ? overGroups
+      : overGroups.slice(0, DEFAULT_VISIBLE_OVERS);
+  const hiddenOverCount = isFiltered
+    ? 0
+    : Math.max(0, overGroups.length - DEFAULT_VISIBLE_OVERS);
 
   if (loading && balls.length === 0) {
     return (
@@ -179,7 +208,83 @@ export default function BallFeed({ balls = [], loading = false, isRealData = fal
         </span>
       </div>
 
-      {visibleGroups.map((group) => (
+      {/* Instant client-side filter chips (hidden on real matches with empty ball feeds) */}
+      {!isRealData && realBalls.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-[var(--kb-space-2)]"
+          role="group"
+          aria-label="Filter deliveries"
+        >
+          {FILTER_CHIPS.map((chip) => {
+            const isActive = filterKey === chip.key;
+            const count = counts[chip.key] ?? 0;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setFilterKey(chip.key)}
+                className="kb-focusable inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                style={{
+                  minHeight: '2.5rem',
+                  border: isActive
+                    ? '1px solid transparent'
+                    : '1px solid var(--kb-border-strong)',
+                  backgroundImage: isActive ? 'var(--kb-accent-gradient)' : 'none',
+                  backgroundColor: isActive ? 'transparent' : 'var(--kb-card)',
+                  color: 'var(--kb-text)',
+                  cursor: 'pointer',
+                  transition: 'all var(--kb-transition-fast)',
+                }}
+              >
+                {chip.dotColor && (
+                  <span
+                    className="inline-block w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: chip.dotColor }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{chip.label}</span>
+                <span
+                  className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-bold"
+                  style={{
+                    backgroundColor: isActive
+                      ? 'rgba(7, 10, 18, 0.35)'
+                      : 'rgba(148, 163, 184, 0.16)',
+                    color: 'var(--kb-text)',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {isFiltered && filteredBalls.length === 0 ? (
+        <div className="kb-surface-card p-[var(--kb-space-8)] text-center space-y-[var(--kb-space-3)]">
+          <h3 className="text-base font-bold" style={{ color: 'var(--kb-text)' }}>
+            No matching deliveries
+          </h3>
+          <p className="text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
+            No {FILTER_CHIPS.find((c) => c.key === filterKey)?.label.toLowerCase()} in the current feed yet.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilterKey('all')}
+            className="kb-btn-secondary"
+            style={{ minHeight: '2.5rem' }}
+          >
+            Show All
+          </button>
+        </div>
+      ) : null}
+
+      {visibleGroups.map((group) => {
+        const totalInOver = totalPerOver.get(group.key) ?? group.balls.length;
+        return (
         <section
           key={group.key}
           className="kb-surface-card overflow-hidden"
@@ -196,7 +301,9 @@ export default function BallFeed({ balls = [], loading = false, isRealData = fal
               className="text-sm font-bold tracking-tight"
               style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
             >
-              Over {group.over} · {group.runs} run{group.runs === 1 ? '' : 's'} · {group.wickets} wicket{group.wickets === 1 ? '' : 's'}
+              {isFiltered
+                ? `Over ${group.over} · showing ${group.balls.length} of ${totalInOver} ball${totalInOver === 1 ? '' : 's'}`
+                : `Over ${group.over} · ${group.runs} run${group.runs === 1 ? '' : 's'} · ${group.wickets} wicket${group.wickets === 1 ? '' : 's'}`}
             </h3>
             <span
               className="text-[11px] font-semibold uppercase tracking-wider shrink-0"
@@ -267,7 +374,8 @@ export default function BallFeed({ balls = [], loading = false, isRealData = fal
             })}
           </ul>
         </section>
-      ))}
+        );
+      })}
 
       {hiddenOverCount > 0 && (
         <div className="text-center">
