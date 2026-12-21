@@ -25,9 +25,11 @@ const matchSchema = new mongoose.Schema(
     lastSeq: { type: Number, default: 0 },
     // Snapshot updated via atomic $set only (never mutate nested keys + save())
     state: { type: mongoose.Schema.Types.Mixed, default: null },
-    // Used on Day 3 for prediction locking
+    // Used on Day 3 for prediction locking (always replace overLocks via atomic $set)
     lockedOver: { type: Number, default: null },
     lockedAt: { type: Date, default: null },
+    // Maps "${innings}_${over}" -> epoch ms when that over was first locked
+    overLocks: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
   },
   {
     timestamps: true,
