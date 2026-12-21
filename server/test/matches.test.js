@@ -69,8 +69,8 @@ describe('Matches and simulate REST API', () => {
       expect(m.status).toBe('live');
       expect(m.lockedOver).toBeNull();
       expect(m.score).toEqual({ runs: 0, wickets: 0, overs: '0.0', runRate: 0 });
-      expect(m.teams.home.shortName).toBe('MM');
-      expect(m.teams.away.shortName).toBe('JT');
+      expect(m.teams.home.shortName).toBe('IND');
+      expect(m.teams.away.shortName).toBe('PAK');
       expect(m.squads.home).toHaveLength(11);
       expect(m.squads.away).toHaveLength(11);
 
