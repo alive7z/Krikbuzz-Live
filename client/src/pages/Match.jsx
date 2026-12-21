@@ -39,7 +39,6 @@ import {
   readStoredCommentaryLang,
   speakCommentaryLine,
   stopVoiceCommentary,
-  unlockVoiceCommentary,
 } from '../utils/voiceCommentary.js';
 
 const LIVE_SUB_TABS = [
@@ -262,8 +261,16 @@ export default function Match({
       // Ignore storage failures.
     }
     if (next) {
-      // Unlock speech synthesis strictly inside the user's click gesture.
-      unlockVoiceCommentary({ lang: readStoredCommentaryLang() });
+      // No extra spoken announcement — speak only the latest real event once.
+      const latestBall = !viewingRealRef.current && balls.length > 0 ? balls[0] : null;
+      if (latestBall && latestBall.seq > lastSpokenSeqRef.current) {
+        const lang = readStoredCommentaryLang();
+        const line = getBallCommentaryText(latestBall, lang);
+        if (line) {
+          lastSpokenSeqRef.current = latestBall.seq;
+          speakCommentaryLine(line, { lang });
+        }
+      }
     } else {
       stopVoiceCommentary();
     }
@@ -1289,7 +1296,7 @@ export default function Match({
                 onClick={handleToggleVoice}
                 aria-pressed={voiceEnabled}
                 aria-label={voiceEnabled ? 'Turn off voice commentary' : 'Turn on voice commentary'}
-                title="Google voice commentary (EN / Hinglish)"
+                title="Gemini AI voice commentary (EN / Hinglish)"
                 className="kb-focusable inline-flex items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold shrink-0"
                 style={{
                   minHeight: '2.75rem',

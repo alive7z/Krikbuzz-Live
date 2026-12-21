@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createRateLimiter, createSlidingWindowStore } from '../middleware/rateLimit.js';
 
-const GOOGLE_TTS_BASE = 'https://translate.google.com/translate_tts';
-const DEFAULT_TIMEOUT_MS = 6_000;
+const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const DEFAULT_TTS_VOICE = 'Aoede';
+const DEFAULT_TTS_BUDGET = 300;
+const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_CACHE_ENTRIES = 60;
-const TTS_RATE_LIMIT_MAX = 30;
+const TTS_RATE_LIMIT_MAX = 20;
 const TTS_RATE_LIMIT_WINDOW_MS = 60_000;
 
 const ttsSchema = z.object({
@@ -17,14 +19,78 @@ const ttsSchema = z.object({
   lang: z.enum(['en', 'hi']).optional().default('en'),
 });
 
+function getUtcDay(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function parsePositiveInt(raw, fallback) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.floor(num);
+}
+
+function wrapPcmToWav(pcmBuffer, sampleRate = 24_000, channels = 1, bitDepth = 16) {
+  const byteRate = (sampleRate * channels * bitDepth) / 8;
+  const blockAlign = (channels * bitDepth) / 8;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitDepth, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function parseAudioMime(rawMime) {
+  const lower = String(rawMime || 'audio/wav').toLowerCase();
+  if (lower.includes('pcm') || lower.includes('l16')) {
+    const rateMatch = lower.match(/rate=(\d+)/);
+    return { isPcm: true, rate: rateMatch ? Number(rateMatch[1]) : 24_000, contentType: 'audio/wav' };
+  }
+  const cleanMime = lower.split(';')[0].trim();
+  return { isPcm: false, rate: 24_000, contentType: cleanMime || 'audio/wav' };
+}
+
 export function createTtsRouter({
+  env = process.env,
   fetchImpl = globalThis.fetch,
+  clockFn = Date.now,
   ttsRateLimitStore,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
   const router = Router();
   const store = ttsRateLimitStore ?? createSlidingWindowStore();
   const audioCache = new Map(); // key -> { contentType, buffer }
+
+  let budgetDay = getUtcDay(clockFn());
+  let usedToday = 0;
+
+  function getConfig(req) {
+    const activeEnv = req?.app?.locals?.ttsEnv ?? env;
+    const apiKey = String(activeEnv.GEMINI_API_KEY ?? '').trim();
+    const enabled = activeEnv.AI_ENABLED !== 'false' && Boolean(apiKey);
+    const model = String(activeEnv.GEMINI_TTS_MODEL ?? '').trim() || DEFAULT_TTS_MODEL;
+    const voice = String(activeEnv.GEMINI_TTS_VOICE ?? '').trim() || DEFAULT_TTS_VOICE;
+    const limit = parsePositiveInt(activeEnv.AI_BUDGET_TTS, DEFAULT_TTS_BUDGET);
+    return { apiKey, enabled, model, voice, limit };
+  }
+
+  function syncDay() {
+    const today = getUtcDay(clockFn());
+    if (today !== budgetDay) {
+      budgetDay = today;
+      usedToday = 0;
+    }
+  }
 
   const limiter = createRateLimiter({
     store,
@@ -34,10 +100,12 @@ export function createTtsRouter({
     message: 'Too many voice requests. Please slow down.',
   });
 
-  router.get('/status', (_req, res) => {
+  router.get('/status', (req, res) => {
+    syncDay();
+    const cfg = getConfig(req);
     return res.status(200).json({
-      enabled: true,
-      engine: 'google-translate-tts',
+      enabled: cfg.enabled,
+      remaining: cfg.enabled ? Math.max(0, cfg.limit - usedToday) : 0,
     });
   });
 
@@ -48,9 +116,14 @@ export function createTtsRouter({
       return res.status(400).json({ error: message });
     }
 
+    syncDay();
+    const cfg = getConfig(req);
+    if (!cfg.enabled) {
+      return res.status(503).json({ error: 'Gemini TTS is not configured' });
+    }
+
     const { text, lang } = parsed.data;
-    const tl = lang === 'hi' ? 'hi' : 'en-IN';
-    const cacheKey = `${tl}:${text.toLowerCase()}`;
+    const cacheKey = `${lang}:${text.toLowerCase()}`;
     const cached = audioCache.get(cacheKey);
     if (cached) {
       res.set('Content-Type', cached.contentType);
@@ -59,33 +132,53 @@ export function createTtsRouter({
       return res.status(200).send(cached.buffer);
     }
 
-    const url = `${GOOGLE_TTS_BASE}?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+    if (usedToday >= cfg.limit) {
+      return res.status(429).json({ error: 'Daily Gemini TTS budget reached' });
+    }
+    usedToday += 1;
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     timer.unref?.();
 
     try {
-      const upstream = await fetchImpl(url, {
-        method: 'GET',
+      const upstream = await fetchImpl(endpoint, {
+        method: 'POST',
         headers: {
-          'User-Agent': 'Mozilla/5.0',
+          'Content-Type': 'application/json',
+          // Never put API keys in URL query strings.
+          'x-goog-api-key': cfg.apiKey,
         },
+        body: JSON.stringify({
+          // Raw commentary text ONLY — zero extra instruction words spoken aloud.
+          contents: [{ parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: cfg.voice },
+              },
+            },
+          },
+        }),
         signal: controller.signal,
       });
 
       if (!upstream?.ok) {
-        return res.status(503).json({ error: 'Online Google TTS unavailable' });
+        return res.status(503).json({ error: 'Gemini TTS temporarily unavailable' });
       }
 
-      const contentType = String(upstream.headers?.get?.('content-type') || 'audio/mpeg')
-        .split(';')[0]
-        .trim();
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-      if (buffer.length === 0) {
-        return res.status(503).json({ error: 'Empty audio response' });
+      const data = await upstream.json();
+      const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inline?.data) {
+        return res.status(503).json({ error: 'Gemini TTS returned no audio' });
       }
 
-      // Bounded in-memory cache so repeated commentary lines play instantly.
+      const { isPcm, rate, contentType } = parseAudioMime(inline.mimeType);
+      const rawBuffer = Buffer.from(inline.data, 'base64');
+      const buffer = isPcm ? wrapPcmToWav(rawBuffer, rate) : rawBuffer;
+
       if (audioCache.size >= MAX_CACHE_ENTRIES) {
         const oldestKey = audioCache.keys().next().value;
         if (oldestKey !== undefined) {
@@ -99,7 +192,7 @@ export function createTtsRouter({
       res.set('X-TTS-Cache', 'MISS');
       return res.status(200).send(buffer);
     } catch {
-      return res.status(503).json({ error: 'Online Google TTS request failed' });
+      return res.status(503).json({ error: 'Gemini TTS request failed' });
     } finally {
       clearTimeout(timer);
     }

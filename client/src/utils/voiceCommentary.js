@@ -1,4 +1,4 @@
-// Online Google female TTS client player (strictly /api/tts — no AI TTS, no browser TTS).
+// Gemini AI TTS client player (strictly /api/tts — no Google Translate TTS, no browser TTS).
 // Keeps audio playback serialized (no overlapping voices) and cleans up object URLs & aborts cleanly.
 
 export const VOICE_STORAGE_KEY = 'krikbuzz_voice_commentary';
