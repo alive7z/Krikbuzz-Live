@@ -33,6 +33,7 @@ const ballSchema = new mongoose.Schema({
   wicket: { type: mongoose.Schema.Types.Mixed, default: null },
   score: { type: scoreSnapshotSchema, required: true },
   commentary: { type: String, required: true },
+  commentaryHinglish: { type: String, default: null },
   ts: { type: Number, required: true },
   // MongoDB TTL only works on Date fields (numeric ts is kept for clients)
   createdAt: { type: Date, required: true, default: Date.now },
@@ -71,6 +72,7 @@ export function toPublicBallMessage(b) {
     wicket: b.wicket ?? null,
     score,
     commentary: b.commentary,
+    commentaryHinglish: b.commentaryHinglish ?? null,
     ts: b.ts,
   };
   if (b.kind === 'snapshot') {

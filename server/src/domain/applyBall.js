@@ -238,6 +238,57 @@ export function formatTemplateCommentary(ball) {
   return `${batter} scores ${runs} off ${bowler}.`;
 }
 
+export function formatTemplateCommentaryHinglish(ball) {
+  const { batter, bowler, runs, batRuns, extraType, wicket } = ball;
+
+  if (wicket) {
+    const playerOut = wicket.playerOut || batter;
+    switch (wicket.kind) {
+      case 'bowled':
+        return `WICKET! ${bowler} ki shaandaar ball aur ${playerOut} seedhe bowled!`;
+      case 'caught':
+        return `WICKET! ${playerOut} catch out, ${bowler} ko mili badi safalta!`;
+      case 'lbw':
+        return `WICKET! Seedha pad pe lagi — ${playerOut} LBW out, ${bowler} ki jeet!`;
+      case 'run_out':
+        return `WICKET! Direct hit aur ${playerOut} run out!`;
+      case 'stumped':
+        return `WICKET! Tej stumping — ${playerOut} wapas laut rahe hain, ${bowler} khush!`;
+      default:
+        return `WICKET! ${playerOut} out (${wicket.kind}), ${bowler} ki kamyaabi!`;
+    }
+  }
+
+  if (extraType === 'wide') {
+    return runs === 1
+      ? `${bowler} ki wide ball, 1 extra run mila.`
+      : `${bowler} ki wide ball, total ${runs} extra runs.`;
+  }
+
+  if (extraType === 'noball') {
+    return batRuns === 0
+      ? `${bowler} ki no-ball, 1 penalty run juda.`
+      : `${bowler} ki no-ball aur ${batter} ne liye ${batRuns} run (total ${runs}).`;
+  }
+
+  if (extraType === 'bye') {
+    return `${bowler} ki ball par ${runs} bye ${runs === 1 ? 'run' : 'runs'}.`;
+  }
+
+  if (extraType === 'legbye') {
+    return `${bowler} ki ball par ${runs} leg bye ${runs === 1 ? 'run' : 'runs'}.`;
+  }
+
+  if (batRuns === 0) return `Dot ball! ${bowler} ki acchi ball, ${batter} ne sambhal kar khela.`;
+  if (batRuns === 1) return `${batter} ne ${bowler} ko khel kar 1 run liya.`;
+  if (batRuns === 2) return `${batter} ne gap mein khel kar 2 run bator liye.`;
+  if (batRuns === 3) return `Badiya daud! ${batter} ne 3 run poore kiye.`;
+  if (batRuns === 4) return `Shaandaar chauka! ${batter} ne ${bowler} par 4 run maare.`;
+  if (batRuns === 6) return `Zabardast chhakka! ${batter} ne ${bowler} ko 6 run ke liye bheja!`;
+
+  return `${batter} ne ${bowler} ke khilaaf ${runs} run banaye.`;
+}
+
 export function applyBall(state, event, { seq, ts = Date.now() }) {
   const extraType = event.extraType ?? null;
   const rawWicket = event.wicket ?? null;
@@ -333,6 +384,7 @@ export function applyBall(state, event, { seq, ts = Date.now() }) {
   const ballDoc = {
     ...ballDocBase,
     commentary: formatTemplateCommentary(ballDocBase),
+    commentaryHinglish: formatTemplateCommentaryHinglish(ballDocBase),
   };
 
   // 3. Check innings end FIRST (never index squad[nextBatterIdx] after the 10th wicket)

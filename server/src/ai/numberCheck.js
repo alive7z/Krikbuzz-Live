@@ -14,6 +14,31 @@ const MILESTONE_CHECKS = Object.freeze([
   { re: /\bhat[-\s]?trick\b/i, flag: 'isHatTrick' },
 ]);
 
+const HINGLISH_MILESTONE_CHECKS = Object.freeze([
+  { re: /\b(?:ardh[-\s]?shatak|pachaas|pachas)\b/i, flag: 'isHalfCentury' },
+  { re: /\b(?:shatak|sau)\b/i, flag: 'isCentury' },
+  { re: /\bhat[-\s]?trick\b/i, flag: 'isHatTrick' },
+]);
+
+// Safe Hinglish number words (avoids false positives on English "do" unless paired with a cricket noun).
+const HINGLISH_RUN_WORDS = Object.freeze([
+  { re: /\bshunya\b/i, value: 0 },
+  { re: /\bek\s+(?:runs?|wickets?|overs?)\b/i, value: 1 },
+  { re: /\bdo\s+(?:runs?|wickets?|overs?)\b/i, value: 2 },
+  { re: /\bteen\s+(?:runs?|wickets?|overs?)\b/i, value: 3 },
+  { re: /\b(?:chaar|char)\s+(?:runs?|wickets?|overs?)\b/i, value: 4 },
+  { re: /\b(?:paanch|panch)\s+(?:runs?|wickets?|overs?)\b/i, value: 5 },
+  { re: /\b(?:chhe|che)\s+(?:runs?|wickets?|overs?)\b/i, value: 6 },
+  { re: /\b(?:saat|sat)\s+(?:runs?|wickets?|overs?)\b/i, value: 7 },
+  { re: /\b(?:aath|ath)\s+(?:runs?|wickets?|overs?)\b/i, value: 8 },
+  { re: /\bnau\s+(?:runs?|wickets?|overs?)\b/i, value: 9 },
+  { re: /\bdas\s+(?:runs?|wickets?|overs?)\b/i, value: 10 },
+  { re: /\bbaarah\s+(?:runs?|wickets?|overs?)\b/i, value: 12 },
+  { re: /\bbees\s+(?:runs?|wickets?|overs?)\b/i, value: 20 },
+  { re: /\bchauka\b/i, value: 4 },
+  { re: /\bchhakka\b/i, value: 6 },
+]);
+
 const ONES_AND_TEENS = Object.freeze({
   two: 2,
   three: 3,
@@ -148,7 +173,7 @@ function normalizeAllowedSet(allowedNumbers) {
  * Returns true if commentary text must be rejected (invalid/invented number,
  * unsupported milestone, HTML tag, empty string, or over length limit).
  */
-export function hasInvalidNumber(text, allowedNumbers, context = {}) {
+export function hasInvalidNumber(text, allowedNumbers, context = {}, options = {}) {
   if (typeof text !== 'string') return true;
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > MAX_COMMENTARY_LENGTH) return true;
@@ -173,6 +198,19 @@ export function hasInvalidNumber(text, allowedNumbers, context = {}) {
   for (const check of MILESTONE_CHECKS) {
     if (check.re.test(withoutCommas) && !context?.[check.flag]) {
       return true;
+    }
+  }
+
+  if (options?.hinglish) {
+    for (const check of HINGLISH_MILESTONE_CHECKS) {
+      if (check.re.test(withoutCommas) && !context?.[check.flag]) {
+        return true;
+      }
+    }
+    for (const hw of HINGLISH_RUN_WORDS) {
+      if (hw.re.test(withoutCommas) && !allowed.has(String(hw.value))) {
+        return true;
+      }
     }
   }
 
