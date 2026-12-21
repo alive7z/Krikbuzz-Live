@@ -1,3 +1,5 @@
+import TeamFlag from './TeamFlag.jsx';
+
 export default function WinProbBar({ winProbability }) {
   if (
     !winProbability ||
@@ -19,11 +21,7 @@ export default function WinProbBar({ winProbability }) {
           className="inline-flex items-center gap-1.5 min-w-0 truncate"
           style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
         >
-          <span
-            className="inline-block w-2 h-2 rounded-full shrink-0"
-            style={{ backgroundColor: 'var(--kb-accent-blue)' }}
-            aria-hidden="true"
-          />
+          <TeamFlag team={homeTeam} size="xs" />
           <span className="truncate">{homeTeam}</span>
           <span style={{ color: '#93c5fd' }}>{homePct}%</span>
         </span>
@@ -40,12 +38,8 @@ export default function WinProbBar({ winProbability }) {
           style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
         >
           <span style={{ color: '#f9a8d4' }}>{awayPct}%</span>
+          <TeamFlag team={awayTeam} size="xs" />
           <span className="truncate">{awayTeam}</span>
-          <span
-            className="inline-block w-2 h-2 rounded-full shrink-0"
-            style={{ backgroundColor: 'var(--kb-accent-pink)' }}
-            aria-hidden="true"
-          />
         </span>
       </div>
 
