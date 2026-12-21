@@ -11,6 +11,7 @@ import Predict from '../components/Predict.jsx';
 import PushAlertToggle from '../components/PushAlertToggle.jsx';
 import ReactionBar from '../components/ReactionBar.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
+import TelemetryDrawer from '../components/TelemetryDrawer.jsx';
 import WinProbBar from '../components/WinProbBar.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import {
@@ -181,6 +182,7 @@ export default function Match({
   const [predictionScope, setPredictionScope] = useState('all');
   const [announcement, setAnnouncement] = useState('');
   const [reactionBurst, setReactionBurst] = useState(null);
+  const [lastBallLatencyMs, setLastBallLatencyMs] = useState(null);
   const reactionBurstIdRef = useRef(0);
 
   const currentTab = MATCH_TABS.find((t) => t.id === activeTab) || MATCH_TABS[0];
@@ -566,6 +568,9 @@ export default function Match({
 
         if (msg.seq > latestSeqRef.current) {
           latestSeqRef.current = msg.seq;
+          if (typeof msg.ts === 'number' && Number.isFinite(msg.ts)) {
+            setLastBallLatencyMs(Math.max(0, Date.now() - msg.ts));
+          }
           setMatch((prev) =>
             prev
               ? {
@@ -1081,6 +1086,11 @@ export default function Match({
           </div>
 
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
+            <TelemetryDrawer
+              socketStatus={socketStatus}
+              reconnectAttempt={reconnectAttempt}
+              lastBallLatencyMs={lastBallLatencyMs}
+            />
             {authLoading ? (
               <span
                 className="text-xs font-medium px-2"
