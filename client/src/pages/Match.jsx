@@ -1289,7 +1289,7 @@ export default function Match({
                 onClick={handleToggleVoice}
                 aria-pressed={voiceEnabled}
                 aria-label={voiceEnabled ? 'Turn off voice commentary' : 'Turn on voice commentary'}
-                title="Google AI voice commentary (EN / Hinglish)"
+                title="Google voice commentary (EN / Hinglish)"
                 className="kb-focusable inline-flex items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold shrink-0"
                 style={{
                   minHeight: '2.75rem',
