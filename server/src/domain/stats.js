@@ -345,6 +345,85 @@ export function computeMatchStats(balls = [], matchMeta = {}, { innings = null }
 }
 
 /**
+ * Compute live crease scorecard: current two batters (runs, balls, 4s, 6s)
+ * and current bowler (overs, runs, wickets) from this cycle's balls.
+ */
+export function computeScorecard(balls = [], matchMeta = {}) {
+  const safeBalls = Array.isArray(balls) ? balls : [];
+  const st = matchMeta?.state;
+  const stats = computeMatchStats(safeBalls, matchMeta);
+  const currentInnings = stats.currentInnings;
+
+  const battingSquad =
+    st?.squads && st?.battingSide ? st.squads[st.battingSide] : null;
+  const bowlingSquad =
+    st?.squads && st?.bowlingSide ? st.squads[st.bowlingSide] : null;
+
+  let strikerName =
+    Array.isArray(battingSquad) && typeof st?.strikerIdx === 'number'
+      ? battingSquad[st.strikerIdx] ?? null
+      : null;
+  let nonStrikerName =
+    Array.isArray(battingSquad) && typeof st?.nonStrikerIdx === 'number'
+      ? battingSquad[st.nonStrikerIdx] ?? null
+      : null;
+
+  // Fallback to partnership batters when state indices are absent.
+  if (!strikerName && stats.partnership?.batters?.length > 0) {
+    strikerName = stats.partnership.batters[0] ?? null;
+    nonStrikerName = stats.partnership.batters[1] ?? null;
+  }
+
+  const formatBatter = (name, onStrike) => {
+    if (!name) return null;
+    const entry = stats.batters[name];
+    return {
+      name,
+      runs: entry?.runs ?? 0,
+      balls: entry?.ballsFaced ?? 0,
+      fours: entry?.fours ?? 0,
+      sixes: entry?.sixes ?? 0,
+      strikeRate: entry?.strikeRate ?? 0,
+      onStrike,
+    };
+  };
+
+  const batters = [];
+  const b1 = formatBatter(strikerName, true);
+  if (b1) batters.push(b1);
+  if (nonStrikerName && nonStrikerName !== strikerName) {
+    const b2 = formatBatter(nonStrikerName, false);
+    if (b2) batters.push(b2);
+  }
+
+  let bowlerName =
+    Array.isArray(bowlingSquad) && typeof st?.bowlerIdx === 'number'
+      ? bowlingSquad[st.bowlerIdx] ?? null
+      : null;
+  if (!bowlerName) {
+    const inningsBalls = safeBalls.filter((b) => b.innings === currentInnings);
+    bowlerName = inningsBalls.length > 0 ? inningsBalls.at(-1).bowler : null;
+  }
+
+  const bowlerEntry = bowlerName ? stats.bowlers[bowlerName] : null;
+  const bowler = bowlerName
+    ? {
+        name: bowlerName,
+        overs: bowlerEntry?.overs ?? '0.0',
+        runs: bowlerEntry?.runsConceded ?? 0,
+        wickets: bowlerEntry?.wickets ?? 0,
+        economy: bowlerEntry?.economy ?? 0,
+      }
+    : null;
+
+  return {
+    innings: currentInnings,
+    batters,
+    bowler,
+  };
+}
+
+/**
  * Retrieve a player's batting and bowling stats, checking currentInnings first
  * and falling back to innings 1 when innings 2 is live.
  */
