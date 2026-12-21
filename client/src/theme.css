@@ -78,7 +78,7 @@ body {
   background-color: var(--kb-bg);
   color: var(--kb-text);
   font-family: var(--kb-font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
