@@ -8,6 +8,7 @@ import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
 import Predict from '../components/Predict.jsx';
+import ReactionBar from '../components/ReactionBar.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import WinProbBar from '../components/WinProbBar.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
@@ -170,6 +171,8 @@ export default function Match({
   const [leaderboardError, setLeaderboardError] = useState('');
   const [myPredictions, setMyPredictions] = useState([]);
   const [announcement, setAnnouncement] = useState('');
+  const [reactionBurst, setReactionBurst] = useState(null);
+  const reactionBurstIdRef = useRef(0);
 
   const currentTab = MATCH_TABS.find((t) => t.id === activeTab) || MATCH_TABS[0];
   const desktopSideTabId = currentTab.id === 'live' ? 'predict' : currentTab.id;
@@ -626,6 +629,14 @@ export default function Match({
         setMatch((prev) =>
           prev ? { ...prev, winProbability: msg.winProbability } : prev
         );
+        return;
+      }
+
+      if (msg.type === 'reactions' && msg.counts) {
+        if (!viewingRealRef.current) {
+          reactionBurstIdRef.current += 1;
+          setReactionBurst({ id: reactionBurstIdRef.current, counts: msg.counts });
+        }
         return;
       }
 
@@ -1112,6 +1123,16 @@ export default function Match({
           />
           <WinProbBar winProbability={displayedMatch?.winProbability} />
         </div>
+
+        {displayedMatch?.source !== 'cricketdata' && displayedMatch?.id === 'demo' && (
+          <ReactionBar
+            token={token}
+            user={user}
+            reactionBurst={reactionBurst}
+            onOpenAuth={onOpenAuth}
+            onLogout={onLogout}
+          />
+        )}
 
         {showReconnectingBanner && (
           <div
