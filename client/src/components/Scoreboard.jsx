@@ -1,3 +1,5 @@
+import TeamFlag from './TeamFlag.jsx';
+
 function parseOversToLegalBalls(oversStr) {
   if (typeof oversStr !== 'string') return 0;
   const [oversPart, ballsPart] = oversStr.split('.');
@@ -187,6 +189,22 @@ export default function Scoreboard({
   const matchLive = Boolean(match && !matchEnded && !matchUpcoming && !isOfflineSnapshot);
   const isRealData = match?.source === 'cricketdata';
   const apiScores = Array.isArray(match?.apiScores) ? match.apiScores : [];
+  const hasKnownBattingSide = !isRealData && !matchUpcoming && home && away;
+  const battingSide = hasKnownBattingSide ? (innings === 2 ? 'away' : 'home') : null;
+  const battingTeam =
+    battingSide === 'away' ? away : battingSide === 'home' ? home : null;
+  const bowlingTeam =
+    battingSide === 'away' ? home : battingSide === 'home' ? away : null;
+  const battingAccent =
+    battingSide === 'away' ? 'var(--kb-accent-pink)' : 'var(--kb-focus)';
+  const battingTint =
+    battingSide === 'away' ? 'rgba(236, 72, 153, 0.12)' : 'rgba(59, 130, 246, 0.12)';
+  const battingBorder =
+    battingSide === 'away' ? 'rgba(236, 72, 153, 0.34)' : 'rgba(96, 165, 250, 0.34)';
+  const battingText =
+    battingSide === 'away' ? '#f9a8d4' : '#93c5fd';
+  const bowlingAccent =
+    battingSide === 'away' ? 'var(--kb-focus)' : 'var(--kb-accent-pink)';
   const realBatters = (scorecard?.batters || []).filter(
     (b) => b && b.name && b.name !== '—'
   );
@@ -275,10 +293,45 @@ export default function Scoreboard({
           <div
             className="flex items-center gap-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
             style={{ color: 'var(--kb-text-secondary)' }}
+            aria-label={
+              battingTeam && bowlingTeam
+                ? `${battingTeam.name} batting against ${bowlingTeam.name}`
+                : `${home.name} versus ${away.name}`
+            }
           >
-            <span style={{ color: 'var(--kb-text)' }}>{home.shortName}</span>
+            <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--kb-text)' }}>
+              <TeamFlag team={home} size="sm" />
+              {home.shortName}
+              {battingSide === 'home' && matchLive && (
+                <span
+                  className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
+                  style={{
+                    backgroundColor: 'rgba(59, 130, 246, 0.18)',
+                    border: '1px solid rgba(96, 165, 250, 0.4)',
+                    color: '#93c5fd',
+                  }}
+                >
+                  BAT
+                </span>
+              )}
+            </span>
             <span>vs</span>
-            <span style={{ color: 'var(--kb-text)' }}>{away.shortName}</span>
+            <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--kb-text)' }}>
+              <TeamFlag team={away} size="sm" />
+              {away.shortName}
+              {battingSide === 'away' && matchLive && (
+                <span
+                  className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
+                  style={{
+                    backgroundColor: 'rgba(236, 72, 153, 0.18)',
+                    border: '1px solid rgba(236, 72, 153, 0.4)',
+                    color: '#f9a8d4',
+                  }}
+                >
+                  BAT
+                </span>
+              )}
+            </span>
           </div>
         )}
       </div>
@@ -288,10 +341,31 @@ export default function Scoreboard({
         <div className="min-w-0">
           {home && away && (
             <p
-              className="hidden sm:block text-xs font-medium truncate"
+              className="text-xs font-medium truncate flex items-center gap-1.5"
               style={{ color: 'var(--kb-text-secondary)' }}
             >
-              {home.name} vs {away.name}
+              {battingTeam && bowlingTeam ? (
+                <>
+                  <TeamFlag team={battingTeam} size="xs" />
+                  <span className="truncate inline-flex items-center gap-1.5">
+                    <strong style={{ color: 'var(--kb-text)' }}>{battingTeam.name}</strong>
+                    {matchEnded && <span>innings</span>}
+                    <span className="hidden sm:inline-flex items-center gap-1.5">
+                      <span>vs</span>
+                      <TeamFlag team={bowlingTeam} size="xs" />
+                      <span>{bowlingTeam.name}</span>
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span className="hidden sm:inline-flex items-center gap-1.5 truncate">
+                  <TeamFlag team={home} size="xs" />
+                  <span>{home.name}</span>
+                  <span>vs</span>
+                  <TeamFlag team={away} size="xs" />
+                  <span>{away.name}</span>
+                </span>
+              )}
             </p>
           )}
           <div
@@ -395,70 +469,139 @@ export default function Scoreboard({
       {/* Live batters & bowler strip (hidden when no real player stats exist) */}
       {(realBatters.length > 0 || realBowler) && (
         <div
-          className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t grid grid-cols-1 sm:grid-cols-2 gap-[var(--kb-space-3)]"
+          className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t grid grid-cols-1 md:grid-cols-2 gap-[var(--kb-space-4)]"
           style={{ borderColor: 'var(--kb-border)' }}
           aria-label="Current batters and bowler"
         >
           <div className="space-y-1.5 min-w-0">
             <div
-              className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+              className="grid grid-cols-[minmax(0,1fr)_2.15rem_2rem_1.65rem_1.65rem] items-center gap-x-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider"
               style={{ color: 'var(--kb-text-muted)' }}
             >
-              <span>Batting</span>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>R (B) · 4s · 6s</span>
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                {battingTeam ? (
+                  <TeamFlag team={battingTeam} size="xs" />
+                ) : null}
+                <span className="truncate">
+                  {battingTeam ? `Batting · ${battingTeam.shortName}` : 'Batting'}
+                </span>
+              </span>
+              <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>R</span>
+              <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>B</span>
+              <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>4s</span>
+              <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>6s</span>
             </div>
             {realBatters.map((b) => (
               <div
                 key={b.name}
-                className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm"
+                className="grid grid-cols-[minmax(0,1fr)_2.15rem_2rem_1.65rem_1.65rem] items-center gap-x-1.5 px-2 py-1.5 rounded-lg text-sm"
+                style={
+                  b.onStrike
+                    ? {
+                        backgroundColor: battingTint,
+                        boxShadow: `inset 2px 0 0 ${battingAccent}`,
+                      }
+                    : undefined
+                }
               >
-                <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
-                  {b.name}
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`truncate ${b.onStrike ? 'font-bold' : 'font-medium'}`}
+                    style={{ color: b.onStrike ? 'var(--kb-text)' : 'var(--kb-text-secondary)' }}
+                  >
+                    {b.name}
+                  </span>
                   {b.onStrike && (
                     <span
-                      className="ml-1 font-bold"
-                      style={{ color: 'var(--kb-focus)' }}
-                      aria-label="on strike"
+                      className="shrink-0 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
+                      style={{
+                        backgroundColor: battingTint,
+                        border: `1px solid ${battingBorder}`,
+                        color: battingText,
+                      }}
+                      aria-label="On strike"
                     >
-                      *
+                      <span
+                        className="inline-block w-1 h-1 rounded-full"
+                        style={{ backgroundColor: battingAccent }}
+                        aria-hidden="true"
+                      />
+                      Strike
                     </span>
                   )}
                 </span>
                 <span
-                  className="shrink-0 font-semibold"
+                  className="text-right font-bold"
                   style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
                 >
                   {b.runs}
-                  <span style={{ color: 'var(--kb-text-secondary)' }}> ({b.balls})</span>
-                  <span className="text-xs ml-2" style={{ color: 'var(--kb-text-muted)' }}>
-                    {b.fours}·{b.sixes}
-                  </span>
+                </span>
+                <span
+                  className="text-right text-xs"
+                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {b.balls}
+                </span>
+                <span
+                  className="text-right text-xs"
+                  style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {b.fours}
+                </span>
+                <span
+                  className="text-right text-xs"
+                  style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {b.sixes}
                 </span>
               </div>
             ))}
           </div>
 
           {realBowler && (
-            <div className="space-y-1.5 min-w-0 pt-2.5 border-t sm:pt-0 sm:border-t-0 sm:border-l sm:pl-[var(--kb-space-4)]" style={{ borderColor: 'var(--kb-border)' }}>
+            <div
+              className="space-y-1.5 min-w-0 pt-2.5 border-t md:pt-0 md:border-t-0 md:border-l md:pl-[var(--kb-space-4)]"
+              style={{ borderColor: 'var(--kb-border)' }}
+            >
               <div
-                className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
+                className="grid grid-cols-[minmax(0,1fr)_2.6rem_2.3rem_2.6rem] items-center gap-x-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--kb-text-muted)' }}
               >
-                <span>Bowling</span>
-                <span style={{ fontVariantNumeric: 'tabular-nums' }}>W-R (Ov)</span>
+                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  {bowlingTeam ? (
+                    <TeamFlag team={bowlingTeam} size="xs" />
+                  ) : null}
+                  <span className="truncate">
+                    {bowlingTeam ? `Bowling · ${bowlingTeam.shortName}` : 'Bowling'}
+                  </span>
+                </span>
+                <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>W-R</span>
+                <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>Ov</span>
+                <span className="text-right" style={{ fontVariantNumeric: 'tabular-nums' }}>Eco</span>
               </div>
-              <div className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm">
+              <div className="grid grid-cols-[minmax(0,1fr)_2.6rem_2.3rem_2.6rem] items-center gap-x-1.5 px-2 py-1.5 text-sm">
                 <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
                   {realBowler.name}
                 </span>
                 <span
-                  className="shrink-0 font-semibold"
+                  className="text-right font-bold"
                   style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
                 >
                   {realBowler.wickets}-{realBowler.runs}
-                  <span style={{ color: 'var(--kb-text-secondary)' }}>
-                    {' '}({realBowler.overs})
-                  </span>
+                </span>
+                <span
+                  className="text-right text-xs"
+                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {realBowler.overs}
+                </span>
+                <span
+                  className="text-right text-xs"
+                  style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {typeof realBowler.economy === 'number'
+                    ? realBowler.economy.toFixed(1)
+                    : '—'}
                 </span>
               </div>
             </div>
