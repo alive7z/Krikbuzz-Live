@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
+import Chat from '../components/Chat.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
-import { getCurrentOverBalls, mergeBalls } from '../utils/matchState.js';
+import {
+  getCurrentOverBalls,
+  mergeBalls,
+  mergeChatMessage,
+  patchBallCommentary,
+} from '../utils/matchState.js';
 
 const DEMO_MATCH_ID = 'demo';
 
@@ -166,6 +173,8 @@ export default function Match({
   const [matchError, setMatchError] = useState('');
 
   const [balls, setBalls] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [loadingChat, setLoadingChat] = useState(true);
   const [leaderboard, setLeaderboard] = useState([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [myPredictions, setMyPredictions] = useState([]);
@@ -235,10 +244,32 @@ export default function Match({
     }
   }, [token]);
 
+  const fetchChat = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/matches/${DEMO_MATCH_ID}/chat?limit=50`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.messages)) {
+        setMessages((prev) => {
+          let next = prev;
+          for (const msg of data.messages) {
+            next = mergeChatMessage(next, msg);
+          }
+          return next;
+        });
+      }
+    } catch {
+      // Non-fatal: chat updates again on new messages or reconnect.
+    } finally {
+      setLoadingChat(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchMatch();
     fetchLeaderboard();
-  }, [fetchMatch, fetchLeaderboard]);
+    fetchChat();
+  }, [fetchMatch, fetchLeaderboard, fetchChat]);
 
   useEffect(() => {
     fetchMyPredictions();
@@ -316,6 +347,16 @@ export default function Match({
 
       if (msg.type === 'leaderboard' && Array.isArray(msg.leaderboard)) {
         setLeaderboard(msg.leaderboard);
+        return;
+      }
+
+      if (msg.type === 'chat' && msg.message) {
+        setMessages((prev) => mergeChatMessage(prev, msg.message));
+        return;
+      }
+
+      if (msg.type === 'commentary') {
+        setBalls((prev) => patchBallCommentary(prev, msg));
       }
     },
     [token, fetchMatch, fetchMyPredictions]
@@ -324,10 +365,11 @@ export default function Match({
   const handleReconnect = useCallback(() => {
     fetchMatch();
     fetchLeaderboard();
+    fetchChat();
     if (token) {
       fetchMyPredictions();
     }
-  }, [fetchMatch, fetchLeaderboard, fetchMyPredictions, token]);
+  }, [fetchMatch, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
@@ -404,27 +446,36 @@ export default function Match({
       );
     }
 
+    if (currentTab.id === 'chat') {
+      return (
+        <Chat
+          messages={messages}
+          loading={loadingChat}
+          user={user}
+          token={token}
+          onOpenAuth={onOpenAuth}
+          onMessageSent={(msg) => setMessages((prev) => mergeChatMessage(prev, msg))}
+          onUnauthorized={onLogout}
+        />
+      );
+    }
+
+    if (currentTab.id === 'ask') {
+      return (
+        <Ask
+          user={user}
+          token={token}
+          onOpenAuth={onOpenAuth}
+          onUnauthorized={onLogout}
+        />
+      );
+    }
+
     if (!user) {
       return <LoginPromptCard label={currentTab.label} onOpenAuth={onOpenAuth} />;
     }
 
-    return (
-      <div
-        className="kb-surface-card p-[var(--kb-space-8)] text-center"
-        style={{ minHeight: '14rem' }}
-      >
-        <h2 className="text-lg font-bold" style={{ color: 'var(--kb-text)' }}>
-          {currentTab.id === 'chat'
-            ? 'Fan chat is quiet for now'
-            : 'Match Q&A is waiting for Day 4'}
-        </h2>
-        <p className="mt-2 text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
-          {currentTab.id === 'chat'
-            ? 'Live fan chat arrives on Day 4.'
-            : 'Ask questions about the match once Day 4 AI features go live.'}
-        </p>
-      </div>
-    );
+    return null;
   }
 
   return (
