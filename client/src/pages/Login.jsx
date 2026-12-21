@@ -4,7 +4,6 @@ export default function Login({
   initialMode = 'login',
   onLogin,
   onSignup,
-  onPreviewLogin,
   onCancel,
 }) {
   const [mode, setMode] = useState(initialMode);
@@ -262,26 +261,6 @@ export default function Login({
                   ? 'Create account'
                   : 'Log in'}
             </button>
-
-            {onPreviewLogin && (
-              <div className="pt-[var(--kb-space-2)]">
-                <button
-                  type="button"
-                  onClick={onPreviewLogin}
-                  disabled={submitting}
-                  className="kb-btn-secondary w-full"
-                  style={{ minHeight: '2.75rem' }}
-                >
-                  Continue in preview mode (no auth)
-                </button>
-                <p
-                  className="mt-[var(--kb-space-2)] text-center text-xs"
-                  style={{ color: 'var(--kb-text-muted)' }}
-                >
-                  Temporary UI review only — no server token or backend access.
-                </p>
-              </div>
-            )}
           </form>
 
           <p
