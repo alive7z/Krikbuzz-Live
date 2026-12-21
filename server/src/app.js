@@ -13,6 +13,7 @@ import { createPushRouter } from './routes/push.js';
 import { createReactionsRouter } from './routes/reactions.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { createStatusRouter } from './routes/status.js';
+import { createTtsRouter } from './routes/tts.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 
@@ -39,6 +40,7 @@ export function createApp({
   reactionBatcher = null,
   pushService = null,
   pushRateLimitStore,
+  ttsOptions,
   aiGateway = null,
   liveScoresOptions,
   useDbLiveScores = false,
@@ -71,6 +73,7 @@ export function createApp({
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
           'connect-src': ["'self'", 'ws:', 'wss:'],
+          'media-src': ["'self'", 'blob:'],
           'worker-src': ["'self'"],
           'manifest-src': ["'self'"],
           'upgrade-insecure-requests': null,
@@ -86,6 +89,7 @@ export function createApp({
     res.json({ status: 'ok' });
   });
   app.use('/api/status', createStatusRouter());
+  app.use('/api/tts', createTtsRouter(ttsOptions));
 
   app.use(
     '/api/live-scores',
