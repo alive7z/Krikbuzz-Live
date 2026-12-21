@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { computeReconnectDelay, getInitialSince } from '../utils/matchState.js';
 
-const FORWARDED_EVENTS = new Set(['over_lock', 'over_complete', 'leaderboard']);
+const FORWARDED_EVENTS = new Set([
+  'over_lock',
+  'over_complete',
+  'leaderboard',
+  'chat',
+  'commentary',
+]);
 const RECONNECT_BANNER_DELAY_MS = 1200;
 
 export function useMatchSocket({
