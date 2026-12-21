@@ -38,6 +38,23 @@ describe('Error handling', () => {
     expect('stack' in res.body).toBe(false);
   });
 
+  it('returns 413 JSON for oversized request bodies over 16kb without a stack trace', async () => {
+    const bigPayload = { data: 'a'.repeat(17 * 1024) };
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send(bigPayload);
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: 'Request body too large' });
+    expect('stack' in res.body).toBe(false);
+  });
+
+  it('hides x-powered-by and sets helmet security headers', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
   it('returns 500 {"error":"Internal server error"} without leaking a stack trace', async () => {
     const testApp = express();
     testApp.get('/boom', () => {
@@ -108,5 +125,15 @@ describe('Config validation', () => {
     expect(result.stderr).toMatch(
       /Missing required environment variable\(s\): MONGODB_URI, JWT_SECRET/
     );
+  });
+
+  it('exits cleanly in check:ai when GEMINI_API_KEY is missing', () => {
+    const result = spawnSync(process.execPath, ['src/scripts/checkAi.js'], {
+      cwd: serverDir,
+      env: { ...process.env, GEMINI_API_KEY: '' },
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Missing GEMINI_API_KEY/);
   });
 });
