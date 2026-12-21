@@ -672,7 +672,7 @@ export default function Match({
         </div>
 
         {/* Desktop 1024px+: Split layout (Feed left, sticky 4-tab panel right) */}
-        <div className="hidden lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-[var(--kb-space-6)] lg:items-start">
+        <div className="hidden lg:grid lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px] lg:gap-[var(--kb-space-6)] lg:items-start">
           <section aria-label="Live ball-by-ball commentary">
             {renderFeedColumn()}
           </section>
