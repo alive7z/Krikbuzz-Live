@@ -1,5 +1,5 @@
-// Browser Web Speech API (speechSynthesis) helper for optional Voice Commentary.
-// Zero paid TTS APIs, zero extra AI quota, fails silently in unsupported browsers.
+// Google Gemini TTS client player with automatic silent browser speechSynthesis fallback.
+// Keeps audio playback serialized (no overlapping voices) and cleans up object URLs & aborts cleanly.
 
 export const VOICE_STORAGE_KEY = 'krikbuzz_voice_commentary';
 export const MAX_VOICE_LENGTH = 179;
@@ -8,13 +8,18 @@ const CHROME_CANCEL_DELAY_MS = 45;
 let cachedVoices = [];
 let listenerAttached = false;
 let pendingSpeakTimer = null;
+let activeAbortController = null;
+let activeAudio = null;
+let activeObjectUrl = null;
+let playbackToken = 0;
 
 export function isVoiceCommentarySupported(win = typeof window !== 'undefined' ? window : undefined) {
+  if (!win) return false;
   return Boolean(
-    win &&
-      'speechSynthesis' in win &&
-      win.speechSynthesis &&
-      typeof win.SpeechSynthesisUtterance === 'function'
+    typeof win.Audio === 'function' ||
+      ('speechSynthesis' in win &&
+        win.speechSynthesis &&
+        typeof win.SpeechSynthesisUtterance === 'function')
   );
 }
 
@@ -41,9 +46,10 @@ export function pickPreferredVoice(voices, lang = 'en') {
   for (const target of priorities) {
     const exact = voices.find((v) => String(v?.lang || '').toLowerCase() === target);
     if (exact) return exact;
-    const prefix = voices.find((v) =>
-      String(v?.lang || '').toLowerCase().startsWith(`${target}-`) ||
-      String(v?.lang || '').toLowerCase().startsWith(target)
+    const prefix = voices.find(
+      (v) =>
+        String(v?.lang || '').toLowerCase().startsWith(`${target}-`) ||
+        String(v?.lang || '').toLowerCase().startsWith(target)
     );
     if (prefix) return prefix;
   }
@@ -53,7 +59,13 @@ export function pickPreferredVoice(voices, lang = 'en') {
 
 function getSafeVoices() {
   try {
-    if (!isVoiceCommentarySupported()) return [];
+    if (
+      typeof window === 'undefined' ||
+      !window.speechSynthesis ||
+      typeof window.SpeechSynthesisUtterance !== 'function'
+    ) {
+      return [];
+    }
     const synth = window.speechSynthesis;
     const refresh = () => {
       try {
@@ -95,13 +107,45 @@ export function getBallCommentaryText(ball, lang = 'en') {
   return typeof ball.commentary === 'string' ? ball.commentary : '';
 }
 
+function releaseActiveAudio() {
+  if (activeAudio) {
+    try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
+      activeAudio.pause();
+      activeAudio.removeAttribute('src');
+    } catch {
+      // Ignore cleanup errors.
+    }
+    activeAudio = null;
+  }
+  if (activeObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeObjectUrl);
+    } catch {
+      // Ignore revoke errors.
+    }
+    activeObjectUrl = null;
+  }
+}
+
 export function stopVoiceCommentary() {
+  playbackToken += 1;
   if (pendingSpeakTimer !== null) {
     clearTimeout(pendingSpeakTimer);
     pendingSpeakTimer = null;
   }
+  if (activeAbortController) {
+    try {
+      activeAbortController.abort();
+    } catch {
+      // Ignore abort errors.
+    }
+    activeAbortController = null;
+  }
+  releaseActiveAudio();
   try {
-    if (isVoiceCommentarySupported()) {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
   } catch {
@@ -109,11 +153,15 @@ export function stopVoiceCommentary() {
   }
 }
 
-export function speakCommentaryLine(rawText, { lang = 'en', rate = 1.02 } = {}) {
+function speakWithBrowserFallback(text, { lang = 'en', rate = 1.02 } = {}) {
   try {
-    if (!isVoiceCommentarySupported()) return false;
-    const text = formatVoiceLine(rawText, MAX_VOICE_LENGTH);
-    if (!text) return false;
+    if (
+      typeof window === 'undefined' ||
+      !window.speechSynthesis ||
+      typeof window.SpeechSynthesisUtterance !== 'function'
+    ) {
+      return false;
+    }
 
     const synth = window.speechSynthesis;
     if (pendingSpeakTimer !== null) {
@@ -136,11 +184,10 @@ export function speakCommentaryLine(rawText, { lang = 'en', rate = 1.02 } = {}) 
         };
         synth.speak(utter);
       } catch {
-        // Fail silently in unsupported/restricted browsers.
+        // Fail silently.
       }
     };
 
-    // Tiny delay after cancel() when already speaking so Chrome doesn't drop the new utterance.
     if (synth.speaking || synth.pending) {
       synth.cancel();
       pendingSpeakTimer = setTimeout(() => {
@@ -158,10 +205,78 @@ export function speakCommentaryLine(rawText, { lang = 'en', rate = 1.02 } = {}) 
   }
 }
 
-// Call synchronously inside the user's click gesture to unlock speech synthesis.
+export function speakCommentaryLine(rawText, { lang = 'en', rate = 1.02 } = {}) {
+  try {
+    if (typeof window === 'undefined') return false;
+    const text = formatVoiceLine(rawText, MAX_VOICE_LENGTH);
+    if (!text) return false;
+
+    stopVoiceCommentary();
+    const myToken = playbackToken;
+
+    if (typeof fetch !== 'function' || typeof window.Audio !== 'function') {
+      return speakWithBrowserFallback(text, { lang, rate });
+    }
+
+    const controller = new AbortController();
+    activeAbortController = controller;
+
+    void (async () => {
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, lang }),
+          signal: controller.signal,
+        });
+
+        if (myToken !== playbackToken) return;
+        if (!res.ok) {
+          speakWithBrowserFallback(text, { lang, rate });
+          return;
+        }
+
+        const blob = await res.blob();
+        if (myToken !== playbackToken || !blob || blob.size === 0) return;
+
+        const objectUrl = URL.createObjectURL(blob);
+        const audio = new window.Audio(objectUrl);
+        activeObjectUrl = objectUrl;
+        activeAudio = audio;
+
+        audio.onended = () => {
+          if (myToken === playbackToken) {
+            releaseActiveAudio();
+          }
+        };
+        audio.onerror = () => {
+          if (myToken === playbackToken) {
+            releaseActiveAudio();
+            speakWithBrowserFallback(text, { lang, rate });
+          }
+        };
+
+        await audio.play();
+      } catch (err) {
+        if (myToken !== playbackToken || err?.name === 'AbortError') return;
+        speakWithBrowserFallback(text, { lang, rate });
+      } finally {
+        if (activeAbortController === controller) {
+          activeAbortController = null;
+        }
+      }
+    })();
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Call synchronously inside the user's click gesture to unlock audio playback cleanly.
 export function unlockVoiceCommentary({ lang = 'en' } = {}) {
   return speakCommentaryLine(
-    lang === 'hi' ? 'Voice commentary chalu hai.' : 'Voice commentary on.',
+    lang === 'hi' ? 'Google voice commentary chalu hai.' : 'Google voice commentary is live.',
     { lang }
   );
 }
