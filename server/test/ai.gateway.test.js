@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createAiGateway, parseJsonSafe } from '../src/ai/gateway.js';
+import {
+  DEFAULT_BUDGETS,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_GROQ_MODEL,
+  createAiGateway,
+  parseJsonSafe,
+} from '../src/ai/gateway.js';
 import {
   buildAllowedNumbersForBall,
   buildBallValidationContext,
@@ -310,6 +316,104 @@ describe('AI gateway', () => {
     expect(parseJsonSafe('```\n[1,2]\n```')).toEqual([1, 2]);
     expect(parseJsonSafe('not json')).toBeNull();
     expect(parseJsonSafe('')).toBeNull();
+  });
+
+  it('uses gemini-3.5-flash-lite, openai/gpt-oss-20b, and updated daily budgets by default', () => {
+    expect(DEFAULT_GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    expect(DEFAULT_GROQ_MODEL).toBe('openai/gpt-oss-20b');
+    expect(DEFAULT_BUDGETS.commentary).toBe(2000);
+    expect(DEFAULT_BUDGETS.moderation).toBe(500);
+    expect(DEFAULT_BUDGETS.ask).toBe(500);
+  });
+
+  it('retries once without optional parameters when a model returns HTTP 400', async () => {
+    const bodies = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      if (bodies.length === 1) {
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({ error: { message: 'Unsupported responseMimeType' } }),
+        };
+      }
+      return makeGeminiOk('{"ok":true}');
+    });
+
+    const gateway = createAiGateway({
+      env: { AI_ENABLED: 'true', GEMINI_API_KEY: 'test-key' },
+      fetchImpl,
+      logger: { warn: vi.fn() },
+    });
+
+    const res = await gateway.callAI({
+      feature: 'ask',
+      userPrompt: 'score?',
+      jsonMode: true,
+      timeoutMs: 2000,
+    });
+    expect(res).toEqual({ ok: true, text: '{"ok":true}', provider: 'gemini' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(bodies[0].generationConfig.responseMimeType).toBe('application/json');
+    expect(bodies[1].generationConfig.responseMimeType).toBeUndefined();
+    expect(bodies[1].generationConfig.temperature).toBeUndefined();
+  });
+
+  it('treats truncated MAX_TOKENS Gemini output as failure and falls back to Groq', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      if (String(url).includes('generativelanguage.googleapis.com')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              { finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"incomp' }] } },
+            ],
+          }),
+        };
+      }
+      return makeGroqOk('{"line":"complete"}');
+    });
+
+    const gateway = createAiGateway({
+      env: {
+        AI_ENABLED: 'true',
+        GEMINI_API_KEY: 'test-gemini',
+        GROQ_API_KEY: 'test-groq',
+      },
+      fetchImpl,
+      logger: { warn: vi.fn() },
+    });
+
+    const res = await gateway.callAI({ feature: 'commentary', userPrompt: 'ball', timeoutMs: 2000 });
+    expect(res).toEqual({ ok: true, text: '{"line":"complete"}', provider: 'groq' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('throttles AI failure warnings to at most once per minute', async () => {
+    let now = 1_000_000;
+    const warn = vi.fn();
+    const fetchImpl = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: { message: 'overloaded' } }),
+    }));
+
+    const gateway = createAiGateway({
+      env: { AI_ENABLED: 'true', GEMINI_API_KEY: 'test-key' },
+      fetchImpl,
+      clockFn: () => now,
+      logger: { warn },
+    });
+
+    await gateway.callAI({ feature: 'ask', userPrompt: 'q1' });
+    now += 10_000;
+    await gateway.callAI({ feature: 'ask', userPrompt: 'q2' });
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    now += 60_000;
+    await gateway.callAI({ feature: 'ask', userPrompt: 'q3' });
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 
