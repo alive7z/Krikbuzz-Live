@@ -15,6 +15,25 @@ export function createSimulateRouter({ requireAuth }) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
+      const leader = req.app.locals.leader;
+      const pubsub = req.app.locals.pubsub;
+
+      // Non-leader forwards /simulate command to the current leader via Redis.
+      if (leader && !leader.isLeader()) {
+        if (!pubsub) {
+          return res.status(503).json({ error: 'Cluster command bus unavailable' });
+        }
+        try {
+          const ball = await pubsub.sendSimulateCommand(matchId);
+          return res.status(201).json(ball);
+        } catch (err) {
+          const status = Number(err?.status) || 503;
+          return res.status(status).json({
+            error: err?.message || 'Leader simulate command failed',
+          });
+        }
+      }
+
       const simulator = req.app.locals.simulator;
       if (!simulator) {
         return res.status(503).json({ error: 'Simulator unavailable' });

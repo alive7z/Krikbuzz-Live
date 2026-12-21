@@ -1,5 +1,54 @@
+import crypto from 'node:crypto';
+
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const DEFAULT_MAX_ATTEMPTS = 10;
+
+// Atomic Lua sliding-window rate limiter for multi-instance Redis deployments.
+// Uses a unique member per call so two requests in the same millisecond never collide.
+export const SLIDING_WINDOW_LUA = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local windowMs = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+local cutoff = now - windowMs
+redis.call("ZREMRANGEBYSCORE", key, "-inf", cutoff)
+local count = redis.call("ZCARD", key)
+if count >= limit then
+  local oldest = redis.call("ZRANGE", key, 0, 0, "WITHSCORES")
+  local oldestTs = tonumber(oldest[2]) or now
+  local retryAfterMs = math.max(1, oldestTs + windowMs - now)
+  return { 0, 0, retryAfterMs }
+end
+redis.call("ZADD", key, now, member)
+redis.call("PEXPIRE", key, windowMs + 1000)
+return { 1, limit - count - 1, 0 }
+`;
+
+export function createRedisSlidingWindowStore(
+  redisClient,
+  { prefix = 'kb:rl:', now: defaultNow = () => Date.now() } = {}
+) {
+  async function check(key, { limit, windowMs, now = defaultNow() }) {
+    const redisKey = `${prefix}${key}`;
+    const member = `${now}-${crypto.randomUUID()}`;
+    const result = await redisClient.eval(
+      SLIDING_WINDOW_LUA,
+      1,
+      redisKey,
+      String(now),
+      String(windowMs),
+      String(limit),
+      member
+    );
+    const allowed = Number(result?.[0]) === 1;
+    const remaining = Math.max(0, Number(result?.[1]) || 0);
+    const retryAfterMs = Math.max(0, Number(result?.[2]) || 0);
+    return { allowed, remaining, retryAfterMs };
+  }
+
+  return { check };
+}
 
 export function createLoginRateLimiter({
   windowMs = DEFAULT_WINDOW_MS,

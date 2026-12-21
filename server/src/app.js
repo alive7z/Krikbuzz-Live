@@ -26,6 +26,9 @@ export function createApp({
   simulator = null,
   cricketDataSync = null,
   hub = null,
+  pubsub = null,
+  leader = null,
+  publishEvent = null,
   chatRateLimitStore,
   askRateLimitStore,
   reactionRateLimitStore,
@@ -35,6 +38,7 @@ export function createApp({
   aiGateway = null,
   liveScoresOptions,
   useDbLiveScores = false,
+  trustProxy = 1,
   clientDistPath = DEFAULT_CLIENT_DIST,
 } = {}) {
   const app = express();
@@ -43,6 +47,9 @@ export function createApp({
   app.locals.simulator = simulator;
   app.locals.cricketDataSync = cricketDataSync;
   app.locals.hub = hub;
+  app.locals.pubsub = pubsub;
+  app.locals.leader = leader;
+  app.locals.publishEvent = publishEvent;
   app.locals.chatRateLimitStore = chatRateLimitStore ?? null;
   app.locals.askRateLimitStore = askRateLimitStore ?? null;
   app.locals.reactionRateLimitStore = reactionRateLimitStore ?? null;
@@ -65,7 +72,7 @@ export function createApp({
     })
   );
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', trustProxy);
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (req, res) => {

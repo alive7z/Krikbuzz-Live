@@ -134,10 +134,12 @@ export function createChatRouter({
         const publicMsg = toPublicMessage(created);
 
         try {
-          req.app.locals.hub?.broadcast(matchId, {
-            type: 'chat',
-            message: publicMsg,
-          });
+          const payload = { type: 'chat', message: publicMsg };
+          if (typeof req.app.locals.publishEvent === 'function') {
+            req.app.locals.publishEvent(matchId, payload);
+          } else {
+            req.app.locals.hub?.broadcast(matchId, payload);
+          }
         } catch (err) {
           console.warn('[chat] broadcast failed:', err?.message || 'unknown error');
         }

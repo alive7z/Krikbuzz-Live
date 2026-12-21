@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
+import Redis from 'ioredis';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { createCommentaryBatcher } from './ai/commentary.js';
@@ -6,10 +8,14 @@ import { generateInningsSummary } from './ai/summary.js';
 import { loadConfig } from './config.js';
 import { computeWinProbability } from './domain/winProbability.js';
 import { createCricketDataSync } from './live/cricketDataSync.js';
+import { createRedisSlidingWindowStore } from './middleware/rateLimit.js';
 import { Ball } from './models/Ball.js';
-import { createWsHub } from './realtime/hub.js';
-import { createReactionBatcher } from './realtime/reactions.js';
+import { Match } from './models/Match.js';
 import { createPushService } from './push/pushService.js';
+import { createWsHub } from './realtime/hub.js';
+import { createPubSub } from './realtime/pubsub.js';
+import { createReactionBatcher } from './realtime/reactions.js';
+import { createLeaderElection } from './sim/leader.js';
 import { createSimulator } from './sim/simulator.js';
 
 let config;
@@ -46,18 +52,62 @@ function getBallIntervalRange() {
   return { intervalMinMs: 8000, intervalMaxMs: 15000 };
 }
 
+function parseTrustProxy(raw) {
+  if (raw === undefined || String(raw).trim() === '') return 1;
+  const s = String(raw).trim();
+  if (s === 'true') return true;
+  if (s === 'false') return false;
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 0 ? n : s;
+}
+
 async function start() {
   try {
     await mongoose.connect(config.mongodbUri);
     console.log('Connected to MongoDB');
 
+    const redisUrl = String(process.env.REDIS_URL ?? '').trim();
+    const isCluster = Boolean(redisUrl);
+    const instanceId = String(process.env.INSTANCE_ID ?? '').trim() || crypto.randomUUID();
+    const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+
     let hub = null;
     let simulator = null;
     let cricketDataSync = null;
+    let pubsub = null;
+    let leader = null;
+    let redisClient = null;
+    let distributedRateStore = null;
 
-    // Single publish helper for live fan-out (ready to swap to Redis "krikbuzz:event" in G1).
+    const hasCricketKey = Boolean(String(process.env.CRICKETDATA_API_KEY ?? '').trim());
+    const cricketDataEnabled =
+      process.env.CRICKET_DATA_ENABLED !== 'false' && hasCricketKey;
+    const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
+    const ballRange = getBallIntervalRange();
+
+    // Single fan-out helper: Redis subscriber fans out in cluster mode (no double delivery).
     function publishEvent(matchId, payload) {
+      if (pubsub) {
+        void pubsub.publishEvent(matchId, payload).catch((err) => {
+          console.warn('[pubsub] publishEvent failed:', err?.message || err);
+        });
+        return;
+      }
       hub?.broadcast(matchId, payload);
+    }
+
+    function publishBall(ball) {
+      if (pubsub) {
+        void pubsub.publishBall(ball).catch((err) => {
+          console.warn('[pubsub] publishBall failed:', err?.message || err);
+        });
+        return;
+      }
+      hub?.fanOut(ball);
+    }
+
+    function isLeaderActive() {
+      return !leader || leader.isLeader();
     }
 
     const reactionBatcher = createReactionBatcher({
@@ -66,18 +116,12 @@ async function start() {
     });
     const pushService = createPushService({ env: process.env });
 
-    const hasCricketKey = Boolean(String(process.env.CRICKETDATA_API_KEY ?? '').trim());
-    const cricketDataEnabled =
-      process.env.CRICKET_DATA_ENABLED !== 'false' && hasCricketKey;
-    // Simulated "demo" match is the primary live feed by default, strictly isolated from CricketData.
-    const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
-    const ballRange = getBallIntervalRange();
-
     const commentaryBatcher = createCommentaryBatcher({
-      getClientCount: (matchId) => hub?.getClientCount(matchId) ?? 0,
+      getClientCount: (matchId) =>
+        isCluster ? 1 : hub?.getClientCount(matchId) ?? 0,
       updateBallCommentary: ({ matchId, seq, commentary }) =>
         Ball.updateOne({ matchId, seq }, { $set: { commentary } }),
-      onCommentary: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+      onCommentary: ({ matchId, payload }) => publishEvent(matchId, payload),
     });
 
     if (simEnabled) {
@@ -86,7 +130,7 @@ async function start() {
         intervalMinMs: ballRange.intervalMinMs,
         intervalMaxMs: ballRange.intervalMaxMs,
         onBall: (ball) => {
-          hub?.fanOut(ball);
+          publishBall(ball);
           // Companion win_prob broadcast keeps toPublicBallMessage and simulator onEvent contracts untouched.
           const st = simulator?.getSnapshot?.().state;
           if (st) {
@@ -104,68 +148,168 @@ async function start() {
               battingSide: st.battingSide,
             });
             if (winProbability) {
-              hub?.broadcast(ball.matchId, {
+              publishEvent(ball.matchId, {
                 type: 'win_prob',
                 seq: ball.seq,
                 winProbability,
               });
             }
           }
-          commentaryBatcher.enqueue(ball);
-          // Fire-and-forget async: push delivery NEVER delays live ball delivery.
-          void pushService.handleBall(ball);
+          // Leader-only AI commentary & push alerts (prevents 2x quota burn & duplicate sends).
+          if (isLeaderActive()) {
+            commentaryBatcher.enqueue(ball);
+            void pushService.handleBall(ball);
+          }
         },
         onCycle: () => {
-          pushService.resetCycle('demo');
+          if (isLeaderActive()) {
+            pushService.resetCycle('demo');
+          }
         },
-        onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+        onEvent: ({ matchId, payload }) => publishEvent(matchId, payload),
         onInningsEnd: ({ matchId, cycle, innings }) => {
+          if (!isLeaderActive()) return undefined;
           void pushService.handleInningsEnd({ matchId, cycle, innings });
           return generateInningsSummary({
             matchId,
             cycle,
             innings,
-            onSummary: ({ matchId: id, payload }) => hub?.broadcast(id, payload),
+            onSummary: ({ matchId: id, payload }) => publishEvent(id, payload),
           });
         },
+        onDuplicateKey: () => {
+          if (leader) {
+            console.warn('[simulator] E11000 detected in cluster mode — stepping down cleanly');
+            void leader.stepDown();
+          }
+        },
       });
-      await simulator.init();
     }
 
     if (cricketDataEnabled) {
       cricketDataSync = createCricketDataSync({
         matchId: 'demo',
         env: process.env,
-        onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+        onEvent: ({ matchId, payload }) => publishEvent(matchId, payload),
       });
-      await cricketDataSync.init();
+    }
+
+    if (isCluster) {
+      redisClient = new Redis(redisUrl, {
+        maxRetriesPerRequest: 3,
+        retryStrategy(times) {
+          return Math.min(3000, 150 * 2 ** Math.min(times, 5));
+        },
+      });
+      distributedRateStore = createRedisSlidingWindowStore(redisClient);
+
+      pubsub = createPubSub({
+        redisUrl,
+        instanceId,
+        onBall: (ball) => hub?.fanOut(ball),
+        onEvent: (matchId, payload) => hub?.broadcast(matchId, payload),
+        onSimulateCommand: async (cmd) => {
+          if (!leader || !leader.isLeader()) {
+            return { handled: false };
+          }
+          const exists = await Match.exists({ _id: cmd.matchId });
+          if (!exists) {
+            const err = new Error('Match not found');
+            err.status = 404;
+            throw err;
+          }
+          if (!simulator || cmd.matchId !== simulator.matchId) {
+            const err = new Error('Simulator not running for this match');
+            err.status = 404;
+            throw err;
+          }
+          const ball = await simulator.bowlOnce();
+          return { handled: true, status: 201, ball };
+        },
+      });
+      await pubsub.init();
+
+      leader = createLeaderElection({
+        redis: redisClient,
+        lockKey: 'krikbuzz:leader:demo',
+        instanceId,
+        leaseMs: 10_000,
+        renewMs: 3_000,
+        onAcquire: async ({ isLeader }) => {
+          console.log(`[leader] Acquired leadership (${instanceId})`);
+          if (simulator) {
+            await simulator.init();
+            // Re-check leadership after async MongoDB init in case lock lapsed.
+            if (!isLeader()) {
+              console.warn(`[leader] Lock lost during init (${instanceId}); aborting start`);
+              return;
+            }
+            simulator.start();
+          }
+          if (cricketDataSync) {
+            await cricketDataSync.init();
+            if (!isLeader()) return;
+            cricketDataSync.start();
+          }
+        },
+        onLose: async () => {
+          console.log(`[leader] Lost leadership (${instanceId}) — stopping background jobs`);
+          if (simulator) {
+            await simulator.stop();
+          }
+          if (cricketDataSync) {
+            await cricketDataSync.stop();
+          }
+          commentaryBatcher.clear();
+        },
+      });
+      console.log(`Cluster mode enabled (INSTANCE_ID=${instanceId})`);
+    } else {
+      if (simulator) {
+        await simulator.init();
+      }
+      if (cricketDataSync) {
+        await cricketDataSync.init();
+      }
     }
 
     const app = createApp({
       jwtSecret: config.jwtSecret,
       simulator,
       cricketDataSync,
+      pubsub,
+      leader,
+      publishEvent,
+      chatRateLimitStore: distributedRateStore ?? undefined,
+      askRateLimitStore: distributedRateStore ?? undefined,
+      reactionRateLimitStore: distributedRateStore ?? undefined,
+      pushRateLimitStore: distributedRateStore ?? undefined,
       reactionBatcher,
       pushService,
       useDbLiveScores: cricketDataEnabled,
+      trustProxy,
     });
     const server = http.createServer(app);
     hub = createWsHub({ server });
     app.locals.hub = hub;
 
-    if (simulator) {
-      simulator.start();
-      const paceLabel =
-        ballRange.intervalMinMs === ballRange.intervalMaxMs
-          ? `${ballRange.intervalMinMs}ms`
-          : `${ballRange.intervalMinMs}-${ballRange.intervalMaxMs}ms`;
-      console.log(`Simulator started (interval=${paceLabel})`);
-    }
-    if (cricketDataSync) {
-      cricketDataSync.start();
-      console.log(
-        `CricketData cache sync started (read-only, poll=${cricketDataSync.pollIntervalMs}ms, maxDailyHits=${cricketDataSync.maxDailyHits})`
-      );
+    if (isCluster) {
+      leader.start();
+    } else {
+      if (simulator) {
+        simulator.start();
+        const paceLabel =
+          ballRange.intervalMinMs === ballRange.intervalMaxMs
+            ? `${ballRange.intervalMinMs}ms`
+            : `${ballRange.intervalMinMs}-${ballRange.intervalMaxMs}ms`;
+        console.log(`Simulator started (interval=${paceLabel})`);
+      }
+      if (cricketDataSync) {
+        cricketDataSync.start();
+        console.log(
+          `CricketData cache sync started (read-only, poll=${cricketDataSync.pollIntervalMs}ms, maxDailyHits=${cricketDataSync.maxDailyHits})`
+        );
+      }
     }
 
     server.listen(config.port, () => {
@@ -174,6 +318,9 @@ async function start() {
 
     const shutdown = async () => {
       reactionBatcher.stop();
+      if (leader) {
+        await leader.stop();
+      }
       if (cricketDataSync) {
         await cricketDataSync.stop();
       }
@@ -182,6 +329,12 @@ async function start() {
       }
       commentaryBatcher.clear();
       await commentaryBatcher.flushWait();
+      if (pubsub) {
+        await pubsub.close();
+      }
+      if (redisClient) {
+        await redisClient.quit().catch(() => {});
+      }
       await hub.close();
       server.close(() => {
         mongoose.disconnect().finally(() => process.exit(0));
