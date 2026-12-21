@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
-import app from '../src/app.js';
+import app, { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
@@ -82,6 +84,36 @@ describe('Error handling', () => {
     expect(res.status).toBe(422);
     expect(res.body).toEqual({ error: 'Bad input' });
     expect('stack' in res.body).toBe(false);
+  });
+
+  it('serves index.html for SPA routes while keeping unknown /api/* routes 404 JSON', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-dist-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, 'index.html'),
+        '<!doctype html><html><body>Krikbuzz Live SPA</body></html>',
+        'utf8'
+      );
+      const spaApp = createApp({ clientDistPath: tmpDir });
+
+      const api404 = await request(spaApp).get('/api/nope');
+      expect(api404.status).toBe(404);
+      expect(api404.body).toEqual({ error: 'Not found' });
+
+      const wsHttp404 = await request(spaApp).get('/ws');
+      expect(wsHttp404.status).toBe(404);
+
+      const page = await request(spaApp).get('/some-page');
+      expect(page.status).toBe(200);
+      expect(page.headers['content-type']).toMatch(/text\/html/);
+      expect(page.text).toContain('Krikbuzz Live SPA');
+
+      const root = await request(spaApp).get('/');
+      expect(root.status).toBe(200);
+      expect(root.text).toContain('Krikbuzz Live SPA');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import { createAskRouter } from './routes/ask.js';
@@ -10,6 +13,11 @@ import { createSimulateRouter } from './routes/simulate.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 
+const DEFAULT_CLIENT_DIST = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../client/dist'
+);
+
 export function createApp({
   jwtSecret,
   loginRateLimiter,
@@ -19,6 +27,7 @@ export function createApp({
   askRateLimitStore,
   aiGateway = null,
   liveScoresOptions,
+  clientDistPath = DEFAULT_CLIENT_DIST,
 } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
@@ -56,6 +65,24 @@ export function createApp({
   app.use('/api/matches', createChatRouter({ requireAuth, chatRateLimitStore, aiGateway }));
   app.use('/api/matches', createPredictionsRouter({ requireAuth }));
   app.use('/api/matches', createSimulateRouter({ requireAuth }));
+
+  // Unmatched /api/* routes always return 404 JSON, never index.html.
+  app.use('/api', notFoundHandler);
+
+  const indexHtmlPath = clientDistPath ? path.join(clientDistPath, 'index.html') : null;
+  if (indexHtmlPath && fs.existsSync(indexHtmlPath)) {
+    app.use(express.static(clientDistPath, { index: false }));
+    app.get('/{*splat}', (req, res, next) => {
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/ws') ||
+        req.path.startsWith('/assets/')
+      ) {
+        return next();
+      }
+      return res.sendFile(indexHtmlPath);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
