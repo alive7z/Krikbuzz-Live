@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCommentaryBatcher } from '../src/ai/commentary.js';
+import {
+  buildAllowedNumbersForBall,
+  buildBallValidationContext,
+  hasInvalidNumber,
+} from '../src/ai/numberCheck.js';
+import { formatTemplateCommentaryHinglish } from '../src/domain/applyBall.js';
 
 function makeBall(seq, overrides = {}) {
   const runs = overrides.runs ?? 4;
@@ -269,5 +275,107 @@ describe('Commentary batcher', () => {
     // Only 3 calls total (batch 1 in-flight + 2 freshest pending batches: 13..18 and 19..24).
     expect(callAI).toHaveBeenCalledTimes(3);
     expect(seenFirstSeqs).toEqual([1, 13, 19]);
+  });
+
+  it('produces Hinglish templates accurately for every ball outcome', () => {
+    const base = { batter: 'A. Rao', bowler: 'K. Singh', runs: 0, batRuns: 0, extraType: null, wicket: null };
+    expect(formatTemplateCommentaryHinglish(base)).toMatch(/A\. Rao.*|K\. Singh.*/);
+    expect(formatTemplateCommentaryHinglish({ ...base, runs: 1, batRuns: 1 })).toContain('1 run');
+    expect(formatTemplateCommentaryHinglish({ ...base, runs: 2, batRuns: 2 })).toContain('2 run');
+    expect(formatTemplateCommentaryHinglish({ ...base, runs: 3, batRuns: 3 })).toContain('3 run');
+    expect(formatTemplateCommentaryHinglish({ ...base, runs: 4, batRuns: 4 })).toContain('4 run');
+    expect(formatTemplateCommentaryHinglish({ ...base, runs: 6, batRuns: 6 })).toContain('6 run');
+    expect(formatTemplateCommentaryHinglish({ ...base, extraType: 'wide', runs: 1 })).toContain('wide');
+    expect(formatTemplateCommentaryHinglish({ ...base, extraType: 'noball', runs: 5, batRuns: 4 })).toContain('no-ball');
+    expect(formatTemplateCommentaryHinglish({ ...base, extraType: 'bye', runs: 2 })).toContain('bye');
+    expect(formatTemplateCommentaryHinglish({ ...base, extraType: 'legbye', runs: 1 })).toContain('leg bye');
+    expect(
+      formatTemplateCommentaryHinglish({ ...base, wicket: { kind: 'bowled', playerOut: 'A. Rao' } })
+    ).toContain('bowled');
+    expect(
+      formatTemplateCommentaryHinglish({ ...base, wicket: { kind: 'caught', playerOut: 'A. Rao' } })
+    ).toContain('catch');
+    expect(
+      formatTemplateCommentaryHinglish({ ...base, wicket: { kind: 'lbw', playerOut: 'A. Rao' } })
+    ).toContain('LBW');
+    expect(
+      formatTemplateCommentaryHinglish({ ...base, wicket: { kind: 'run_out', playerOut: 'A. Rao' } })
+    ).toContain('run out');
+    expect(
+      formatTemplateCommentaryHinglish({ ...base, wicket: { kind: 'stumped', playerOut: 'A. Rao' } })
+    ).toContain('stumping');
+  });
+
+  it('validates EN and Hinglish independently in ONE AI call without clobbering the failing template', async () => {
+    const callAI = vi.fn(async () => ({
+      ok: true,
+      text: JSON.stringify({
+        lines: [
+          {
+            seq: 1,
+            en: 'Crisp drive for 4 by A. Rao!',
+            hi: 'Zabardast shaandaar chauka A. Rao ne 4 run maare!',
+          },
+          {
+            seq: 2,
+            en: 'Smooth boundary for 4!',
+            hi: 'A. Rao ka shatak poora hua!', // false shatak -> drop ONLY hi!
+          },
+          {
+            seq: 3,
+            en: 'Smashed 88 runs cleanly!', // false number -> drop ONLY en!
+            hi: 'Shaandaar shot, 4 run mile!',
+          },
+        ],
+      }),
+      provider: 'gemini',
+    }));
+
+    const updateBallCommentary = vi.fn(async () => {});
+    const onCommentary = vi.fn();
+
+    const batcher = createCommentaryBatcher({
+      gateway: { callAI },
+      getClientCount: () => 2,
+      updateBallCommentary,
+      onCommentary,
+      logger: { warn: vi.fn() },
+    });
+
+    for (let seq = 1; seq <= 6; seq += 1) {
+      batcher.enqueue(makeBall(seq));
+    }
+    await batcher.flushWait();
+
+    expect(callAI).toHaveBeenCalledTimes(1);
+    expect(updateBallCommentary).toHaveBeenCalledTimes(3);
+    expect(updateBallCommentary).toHaveBeenNthCalledWith(1, {
+      matchId: 'demo',
+      seq: 1,
+      commentary: 'Crisp drive for 4 by A. Rao!',
+      commentaryHinglish: 'Zabardast shaandaar chauka A. Rao ne 4 run maare!',
+    });
+    expect(updateBallCommentary).toHaveBeenNthCalledWith(2, {
+      matchId: 'demo',
+      seq: 2,
+      commentary: 'Smooth boundary for 4!',
+    });
+    expect(updateBallCommentary).toHaveBeenNthCalledWith(3, {
+      matchId: 'demo',
+      seq: 3,
+      commentaryHinglish: 'Shaandaar shot, 4 run mile!',
+    });
+  });
+
+  it('rejects Hinglish false milestones/numbers while avoiding false positives on English "do"', () => {
+    const fourBall = makeBall(1, { runs: 4, batRuns: 4 });
+    const allowed = buildAllowedNumbersForBall(fourBall);
+    const ctx = buildBallValidationContext(fourBall);
+
+    expect(hasInvalidNumber('A. Rao ka shatak!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Pachaas run poore hue!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Kya chhe run maare hain!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Shaandaar chaar run!', allowed, ctx, { hinglish: true })).toBe(false);
+    expect(hasInvalidNumber('Kya shot hai, do not miss this 4!', allowed, ctx, { hinglish: true })).toBe(false);
   });
 });
