@@ -5,6 +5,7 @@ import Chat from '../components/Chat.jsx';
 import CompactScoreBar from '../components/CompactScoreBar.jsx';
 import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
+import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
 import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
@@ -134,6 +135,8 @@ export default function Match({
 
   const [match, setMatch] = useState(null);
   const [scorecard, setScorecard] = useState(null);
+  const [otherMatches, setOtherMatches] = useState({ matches: [], updatedAt: null });
+  const [loadingOtherMatches, setLoadingOtherMatches] = useState(true);
   const [initialLastSeq, setInitialLastSeq] = useState(null);
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [matchError, setMatchError] = useState('');
@@ -188,6 +191,22 @@ export default function Match({
       setScorecard(data);
     } catch {
       // Non-fatal: scorecard refreshes again on next ball or reconnect.
+    }
+  }, []);
+
+  const fetchOtherMatches = useCallback(async () => {
+    try {
+      const res = await fetch('/api/live-scores');
+      if (!res.ok) return;
+      const data = await res.json();
+      setOtherMatches({
+        matches: Array.isArray(data.matches) ? data.matches : [],
+        updatedAt: data.updatedAt ?? null,
+      });
+    } catch {
+      // Non-fatal: keep previous cached/empty state without fake data.
+    } finally {
+      setLoadingOtherMatches(false);
     }
   }, []);
 
@@ -261,9 +280,10 @@ export default function Match({
   useEffect(() => {
     fetchMatch();
     fetchScorecard();
+    fetchOtherMatches();
     fetchLeaderboard();
     fetchChat();
-  }, [fetchMatch, fetchScorecard, fetchLeaderboard, fetchChat]);
+  }, [fetchMatch, fetchScorecard, fetchOtherMatches, fetchLeaderboard, fetchChat]);
 
   useEffect(() => {
     fetchMyPredictions();
@@ -387,12 +407,13 @@ export default function Match({
   const handleReconnect = useCallback(() => {
     fetchMatch();
     fetchScorecard();
+    fetchOtherMatches();
     fetchLeaderboard();
     fetchChat();
     if (token) {
       fetchMyPredictions();
     }
-  }, [fetchMatch, fetchScorecard, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
+  }, [fetchMatch, fetchScorecard, fetchOtherMatches, fetchLeaderboard, fetchChat, fetchMyPredictions, token]);
 
   const { status: socketStatus, showReconnectingBanner } = useMatchSocket({
     matchId: DEMO_MATCH_ID,
@@ -627,6 +648,12 @@ export default function Match({
             scorecard={scorecard}
           />
         </div>
+
+        <OtherMatchesRow
+          matches={otherMatches.matches}
+          updatedAt={otherMatches.updatedAt}
+          loading={loadingOtherMatches}
+        />
 
         {showReconnectingBanner && (
           <div
