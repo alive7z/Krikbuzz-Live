@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createRateLimiter, createSlidingWindowStore } from '../middleware/rateLimit.js';
 
-const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-tts';
+const FALLBACK_TTS_MODELS = Object.freeze([
+  'gemini-3.8-flash-tts',
+  'gemini-3.1-flash-tts-preview',
+  'gemini-3.8-flash-lite-tts',
+]);
+const MODEL_COOLDOWN_MS = 10 * 60_000;
 const DEFAULT_TTS_VOICE = 'Aoede';
 const DEFAULT_TTS_BUDGET = 300;
 const DEFAULT_TIMEOUT_MS = 8_000;
@@ -70,6 +76,7 @@ export function createTtsRouter({
   const router = Router();
   const store = ttsRateLimitStore ?? createSlidingWindowStore();
   const audioCache = new Map(); // key -> { contentType, buffer }
+  const modelCooldownUntil = new Map(); // model -> epoch ms after 429
 
   let budgetDay = getUtcDay(clockFn());
   let usedToday = 0;
@@ -137,65 +144,88 @@ export function createTtsRouter({
     }
     usedToday += 1;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    timer.unref?.();
+    const candidates = Array.from(new Set([cfg.model, ...FALLBACK_TTS_MODELS]));
+    const nowMs = clockFn();
+    const availableModels = candidates.filter(
+      (m) => (modelCooldownUntil.get(m) ?? 0) <= nowMs
+    );
+    const modelsToTry = availableModels.length > 0 ? availableModels : candidates;
 
-    try {
-      const upstream = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // Never put API keys in URL query strings.
-          'x-goog-api-key': cfg.apiKey,
-        },
-        body: JSON.stringify({
-          // Raw commentary text ONLY — zero extra instruction words spoken aloud.
-          contents: [{ parts: [{ text }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: cfg.voice },
+    let sawRateLimit = false;
+    for (const model of modelsToTry) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer.unref?.();
+
+      try {
+        const upstream = await fetchImpl(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            // Never put API keys in URL query strings.
+            'x-goog-api-key': cfg.apiKey,
+          },
+          body: JSON.stringify({
+            // Raw commentary text ONLY — zero extra instruction words spoken aloud.
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: cfg.voice },
+                },
               },
             },
-          },
-        }),
-        signal: controller.signal,
-      });
+          }),
+          signal: controller.signal,
+        });
 
-      if (!upstream?.ok) {
-        return res.status(503).json({ error: 'Gemini TTS temporarily unavailable' });
-      }
-
-      const data = await upstream.json();
-      const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) {
-        return res.status(503).json({ error: 'Gemini TTS returned no audio' });
-      }
-
-      const { isPcm, rate, contentType } = parseAudioMime(inline.mimeType);
-      const rawBuffer = Buffer.from(inline.data, 'base64');
-      const buffer = isPcm ? wrapPcmToWav(rawBuffer, rate) : rawBuffer;
-
-      if (audioCache.size >= MAX_CACHE_ENTRIES) {
-        const oldestKey = audioCache.keys().next().value;
-        if (oldestKey !== undefined) {
-          audioCache.delete(oldestKey);
+        if (upstream?.status === 429) {
+          sawRateLimit = true;
+          modelCooldownUntil.set(model, clockFn() + MODEL_COOLDOWN_MS);
+          continue;
         }
-      }
-      audioCache.set(cacheKey, { contentType, buffer });
+        if (!upstream?.ok) {
+          continue;
+        }
 
-      res.set('Content-Type', contentType);
-      res.set('Cache-Control', 'private, max-age=300');
-      res.set('X-TTS-Cache', 'MISS');
-      return res.status(200).send(buffer);
-    } catch {
-      return res.status(503).json({ error: 'Gemini TTS request failed' });
-    } finally {
-      clearTimeout(timer);
+        const data = await upstream.json();
+        const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!inline?.data) {
+          continue;
+        }
+
+        const { isPcm, rate, contentType } = parseAudioMime(inline.mimeType);
+        const rawBuffer = Buffer.from(inline.data, 'base64');
+        const buffer = isPcm ? wrapPcmToWav(rawBuffer, rate) : rawBuffer;
+
+        if (audioCache.size >= MAX_CACHE_ENTRIES) {
+          const oldestKey = audioCache.keys().next().value;
+          if (oldestKey !== undefined) {
+            audioCache.delete(oldestKey);
+          }
+        }
+        audioCache.set(cacheKey, { contentType, buffer });
+
+        res.set('Content-Type', contentType);
+        res.set('Cache-Control', 'private, max-age=300');
+        res.set('X-TTS-Cache', 'MISS');
+        res.set('X-TTS-Model', model);
+        return res.status(200).send(buffer);
+      } catch {
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
     }
+
+    if (sawRateLimit) {
+      return res.status(429).json({
+        error: 'Gemini Free Tier TTS quota reached for today across available models',
+      });
+    }
+    return res.status(503).json({ error: 'Gemini TTS temporarily unavailable' });
   });
 
   return router;

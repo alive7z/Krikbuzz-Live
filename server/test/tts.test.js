@@ -78,6 +78,45 @@ describe('Gemini AI TTS endpoint (/api/tts)', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it('falls back to the next Gemini TTS model when the primary returns 429', async () => {
+    const fakeWav = Buffer.from('RIFFBACKUPWAV');
+    const seenModels = [];
+    const fetchImpl = vi.fn(async (url) => {
+      const m = url.match(/models\/([^:]+):generateContent/);
+      seenModels.push(m?.[1]);
+      if (m?.[1] === 'gemini-3.8-flash-tts') {
+        return { ok: false, status: 429 };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ inlineData: { mimeType: 'audio/wav', data: fakeWav.toString('base64') } }],
+              },
+            },
+          ],
+        }),
+      };
+    });
+
+    const app = createApp({
+      jwtSecret: 'tts-test-jwt-secret-key-32-chars-min!!',
+      ttsOptions: {
+        env: { AI_ENABLED: 'true', GEMINI_API_KEY: 'TEST_GEMINI_TTS_KEY' },
+        fetchImpl,
+        ttsRateLimitStore: createSlidingWindowStore(),
+      },
+    });
+
+    const res = await request(app).post('/api/tts').send({ text: 'Six runs!', lang: 'en' });
+    expect(res.status).toBe(200);
+    expect(res.headers['x-tts-model']).toBe('gemini-3.1-flash-tts-preview');
+    expect(seenModels).toEqual(['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview']);
+  });
+
   it('returns 503 cleanly when GEMINI_API_KEY is missing', async () => {
     const app = createApp({
       jwtSecret: 'tts-test-jwt-secret-key-32-chars-min!!',
