@@ -9,10 +9,10 @@
   --kb-border: rgba(148, 163, 184, 0.16);
   --kb-border-strong: rgba(148, 163, 184, 0.28);
 
-  /* Text */
+  /* Text (AA+ contrast on navy cards) */
   --kb-text: #f8fafc;
-  --kb-text-secondary: #9aa6bc;
-  --kb-text-muted: #6c7a93;
+  --kb-text-secondary: #a8b4c9;
+  --kb-text-muted: #8a97ae;
 
   /* Brand accent gradient (blue to pink) */
   --kb-accent-blue: #2563eb;
