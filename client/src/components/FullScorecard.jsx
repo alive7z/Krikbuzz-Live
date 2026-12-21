@@ -1,3 +1,5 @@
+import TeamFlag from './TeamFlag.jsx';
+
 function ScorecardSkeleton() {
   return (
     <div className="space-y-[var(--kb-space-4)] animate-pulse" aria-busy="true" aria-label="Loading full scorecard">
@@ -34,6 +36,7 @@ export default function FullScorecard({
     <div className="inline-flex items-center gap-[var(--kb-space-1)] p-1 kb-surface-card" role="tablist" aria-label="Select innings scorecard">
       {[1, 2].map((inn) => {
         const isActive = selectedInnings === inn;
+        const team = inn === 1 ? match?.teams?.home : match?.teams?.away;
         const label = inn === 1 ? `${homeShort} · Inn 1` : `${awayShort} · Inn 2`;
         return (
           <button
@@ -42,7 +45,7 @@ export default function FullScorecard({
             role="tab"
             aria-selected={isActive}
             onClick={() => onSelectInnings?.(inn)}
-            className={`kb-focusable px-3 py-1.5 text-xs font-semibold ${
+            className={`kb-focusable px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 ${
               isActive ? 'kb-tab-active' : 'kb-tab-idle'
             }`}
             style={{
@@ -53,7 +56,8 @@ export default function FullScorecard({
               transition: 'all var(--kb-transition-fast)',
             }}
           >
-            {label}
+            <TeamFlag team={team} size="xs" />
+            <span>{label}</span>
           </button>
         );
       })}
@@ -171,14 +175,49 @@ export default function FullScorecard({
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--kb-border)' }}>
-              {batting.map((b) => (
-                <tr key={b.name} style={{ borderColor: 'var(--kb-border)' }}>
+              {batting.map((b) => {
+                const isInn2 = selectedInnings === 2;
+                const accent = isInn2 ? 'var(--kb-accent-pink)' : 'var(--kb-focus)';
+                const tint = isInn2 ? 'rgba(236, 72, 153, 0.12)' : 'rgba(59, 130, 246, 0.12)';
+                const badgeBorder = isInn2 ? 'rgba(236, 72, 153, 0.34)' : 'rgba(96, 165, 250, 0.34)';
+                const badgeText = isInn2 ? '#f9a8d4' : '#93c5fd';
+                return (
+                <tr
+                  key={b.name}
+                  style={{
+                    borderColor: 'var(--kb-border)',
+                    ...(b.onStrike
+                      ? {
+                          backgroundColor: tint,
+                          boxShadow: `inset 2px 0 0 ${accent}`,
+                        }
+                      : null),
+                  }}
+                >
                   <td className="px-[var(--kb-space-3)] py-[var(--kb-space-2)] min-w-[8.5rem]">
-                    <div className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
-                      {b.name}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="font-semibold truncate"
+                        style={{ color: 'var(--kb-text)' }}
+                      >
+                        {b.name}
+                      </span>
                       {b.onStrike && (
-                        <span className="ml-1 font-bold" style={{ color: 'var(--kb-focus)' }} aria-label="on strike">
-                          *
+                        <span
+                          className="shrink-0 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
+                          style={{
+                            backgroundColor: tint,
+                            border: `1px solid ${badgeBorder}`,
+                            color: badgeText,
+                          }}
+                          aria-label="On strike"
+                        >
+                          <span
+                            className="inline-block w-1 h-1 rounded-full"
+                            style={{ backgroundColor: accent }}
+                            aria-hidden="true"
+                          />
+                          Strike
                         </span>
                       )}
                     </div>
@@ -207,7 +246,8 @@ export default function FullScorecard({
                     {Number(b.strikeRate ?? 0).toFixed(1)}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
