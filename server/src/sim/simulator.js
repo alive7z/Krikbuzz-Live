@@ -1,6 +1,11 @@
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import {
+  getLeaderboard,
+  scoreOverPredictions,
+  voidUnstartedOvers,
+} from '../models/Prediction.js';
+import {
   applyBall,
   createInitialMatchState,
   eventFromBall,
@@ -12,14 +17,26 @@ export function createSimulator({
   intervalMs = 2500,
   onBall = () => {},
   onCycle = () => {},
+  onEvent = () => {},
   rng = Math.random,
 } = {}) {
   let state = null;
   let lastSeq = 0;
+  let lockedOver = null;
+  let lockedAt = null;
+  let overLocks = {};
   let needsResync = false;
   let running = false;
   let stopped = false;
   let timer = null;
+
+  function emitEvent(payload) {
+    try {
+      onEvent({ matchId, payload });
+    } catch (err) {
+      console.error('onEvent callback failed:', err);
+    }
+  }
 
   // Single-writer promise queue: serializes timer ticks, manual bowls, and init
   let queue = Promise.resolve();
@@ -61,9 +78,27 @@ export function createSimulator({
 
     state = rebuiltState;
     lastSeq = Math.max(match.lastSeq || 0, highestBall?.seq || 0);
+
+    // Restore lock metadata cleanly (reset if replay rolled past stored cycle/innings)
+    const rawLocks =
+      match.overLocks && typeof match.overLocks === 'object' ? { ...match.overLocks } : {};
+    if (rebuiltState.cycle > cycle) {
+      overLocks = {};
+      lockedOver = null;
+      lockedAt = null;
+    } else if (match.state?.innings && rebuiltState.innings !== match.state.innings) {
+      overLocks = rawLocks;
+      lockedOver = null;
+      lockedAt = null;
+    } else {
+      overLocks = rawLocks;
+      lockedOver = match.lockedOver ?? null;
+      lockedAt = match.lockedAt ? new Date(match.lockedAt) : null;
+    }
+
     needsResync = false;
 
-    return { state, lastSeq };
+    return { state, lastSeq, lockedOver, lockedAt, overLocks };
   }
 
   async function init() {
@@ -75,12 +110,52 @@ export function createSimulator({
       await initInternal();
     }
 
+    // Lock the current over BEFORE its first ball (preserving any existing timestamp)
+    const currentOver = Math.floor(state.legalBalls / 6) + 1;
+    const lockKey = `${state.innings}_${currentOver}`;
+    const hasExistingLock = typeof overLocks[lockKey] === 'number';
+
+    if (lockedOver !== currentOver || !hasExistingLock) {
+      const lockTs = hasExistingLock ? overLocks[lockKey] : Date.now();
+      const lockAt = new Date(lockTs);
+      const nextOverLocks = hasExistingLock
+        ? overLocks
+        : { ...overLocks, [lockKey]: lockTs };
+
+      await Match.updateOne(
+        { _id: matchId },
+        {
+          $set: {
+            lockedOver: currentOver,
+            lockedAt: lockAt,
+            overLocks: nextOverLocks,
+          },
+        }
+      );
+
+      lockedOver = currentOver;
+      lockedAt = lockAt;
+      overLocks = nextOverLocks;
+
+      emitEvent({
+        type: 'over_lock',
+        cycle: state.cycle,
+        innings: state.innings,
+        lockedOver: currentOver,
+        nextPredictOver: currentOver < 20 ? currentOver + 1 : null,
+        lockedAt: lockAt.toISOString(),
+      });
+    }
+
     const seq = lastSeq + 1;
     const ts = Date.now();
     const createdAt = new Date(ts);
     const event = overrideEvent ?? generateNextBallEvent(state, rng);
 
     const { nextState, ballDoc, meta } = applyBall(state, event, { seq, ts });
+
+    // Capture lock timestamp BEFORE any innings/cycle reset
+    const currentLockMs = overLocks[`${ballDoc.innings}_${ballDoc.over}`] ?? null;
 
     // Save first (a): insert Ball document
     const createdBall = await Ball.create({
@@ -89,18 +164,22 @@ export function createSimulator({
       createdAt,
     });
 
+    const matchSet = {
+      lastSeq: seq,
+      cycle: nextState.cycle,
+      state: nextState,
+    };
+    if (meta.inningsEnded) {
+      matchSet.lockedOver = null;
+      matchSet.lockedAt = null;
+    }
+    if (meta.cycleEnded) {
+      matchSet.overLocks = {};
+    }
+
     // Save first (b): atomically update Match snapshot via $set
     try {
-      await Match.updateOne(
-        { _id: matchId },
-        {
-          $set: {
-            lastSeq: seq,
-            cycle: nextState.cycle,
-            state: nextState,
-          },
-        }
-      );
+      await Match.updateOne({ _id: matchId }, { $set: matchSet });
     } catch (err) {
       // Partial write occurred: force resync on next bowl, do NOT broadcast or mutate state
       needsResync = true;
@@ -110,6 +189,13 @@ export function createSimulator({
     // Only after both DB writes succeed: update memory and broadcast
     state = nextState;
     lastSeq = seq;
+    if (meta.inningsEnded) {
+      lockedOver = null;
+      lockedAt = null;
+    }
+    if (meta.cycleEnded) {
+      overLocks = {};
+    }
 
     if (meta.cycleEnded) {
       try {
@@ -129,6 +215,45 @@ export function createSimulator({
       onBall(plainBall);
     } catch (err) {
       console.error('onBall callback failed:', err);
+    }
+
+    // Score predictions and broadcast leaderboard ONLY AFTER onBall fires
+    if (meta.overCompleted || meta.inningsEnded) {
+      try {
+        const result = await scoreOverPredictions({
+          matchId,
+          cycle: ballDoc.cycle,
+          innings: ballDoc.innings,
+          over: ballDoc.over,
+          lockedAtMs: currentLockMs,
+        });
+
+        if (meta.inningsEnded) {
+          await voidUnstartedOvers({
+            matchId,
+            cycle: ballDoc.cycle,
+            innings: ballDoc.innings,
+            afterOver: ballDoc.over,
+          });
+        }
+
+        emitEvent({
+          type: 'over_complete',
+          cycle: ballDoc.cycle,
+          innings: ballDoc.innings,
+          over: ballDoc.over,
+          actualRuns: result.actualRuns,
+          actualBucket: result.actualBucket,
+        });
+
+        const leaderboard = await getLeaderboard(matchId, 50);
+        emitEvent({
+          type: 'leaderboard',
+          leaderboard,
+        });
+      } catch (err) {
+        console.error('Prediction scoring error:', err?.message || err);
+      }
     }
 
     return toPublicBallMessage(createdBall);
@@ -172,7 +297,15 @@ export function createSimulator({
   }
 
   function getSnapshot() {
-    return { state, lastSeq, needsResync, running };
+    return {
+      state,
+      lastSeq,
+      lockedOver,
+      lockedAt,
+      overLocks: { ...overLocks },
+      needsResync,
+      running,
+    };
   }
 
   return {
