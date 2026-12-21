@@ -44,6 +44,8 @@ export default function OtherMatchesRow({
   matches = [],
   updatedAt = null,
   loading = false,
+  selectedExternalId = null,
+  onSelectMatch = null,
 }) {
   const [selectedMatch, setSelectedMatch] = useState(null);
   const updatedLabel = formatUpdatedAgo(updatedAt);
@@ -106,17 +108,27 @@ export default function OtherMatchesRow({
                 ? m.teams.join(' vs ')
                 : m.name;
 
+            const isSelected = Boolean(selectedExternalId && m.id === selectedExternalId);
             return (
               <button
                 key={m.id}
                 type="button"
-                onClick={() => setSelectedMatch(m)}
-                aria-label={`View details for ${title}`}
+                onClick={() => {
+                  if (onSelectMatch) {
+                    onSelectMatch(m);
+                  } else {
+                    setSelectedMatch(m);
+                  }
+                }}
+                aria-pressed={onSelectMatch ? isSelected : undefined}
+                aria-label={`${onSelectMatch ? 'Show match' : 'View details for'} ${title}`}
                 className="kb-surface-card kb-focusable p-[var(--kb-space-3)] shrink-0 flex flex-col justify-between gap-1.5 text-left"
                 style={{
                   width: '17rem',
                   cursor: 'pointer',
                   color: 'var(--kb-text)',
+                  borderColor: isSelected ? 'var(--kb-focus)' : 'var(--kb-border)',
+                  boxShadow: isSelected ? '0 0 0 1px rgba(96, 165, 250, 0.35)' : 'none',
                 }}
               >
                 <div className="flex items-center justify-between gap-2 w-full">

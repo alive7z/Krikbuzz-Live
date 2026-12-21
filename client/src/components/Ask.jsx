@@ -45,6 +45,7 @@ function MicIcon({ listening }) {
 
 export default function Ask({
   matchId,
+  externalId = null,
   user,
   token,
   onOpenAuth,
@@ -120,7 +121,10 @@ export default function Ask({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ question: trimmed }),
+          body: JSON.stringify({
+            question: trimmed,
+            ...(externalId ? { externalId } : {}),
+          }),
         });
 
         const data = await res.json().catch(() => null);

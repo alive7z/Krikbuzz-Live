@@ -83,10 +83,24 @@ function getBadgeMeta(ball) {
   };
 }
 
-export default function BallFeed({ balls = [], loading = false }) {
+export default function BallFeed({ balls = [], loading = false, isRealData = false }) {
   const [showAllOvers, setShowAllOvers] = useState(false);
 
-  const overGroups = useMemo(() => groupBallsByOver(balls), [balls]);
+  const realBalls = useMemo(
+    () =>
+      (Array.isArray(balls) ? balls : []).filter(
+        (b) =>
+          b &&
+          b.kind !== 'snapshot' &&
+          b.batter &&
+          b.batter !== '—' &&
+          b.bowler &&
+          b.bowler !== '—'
+      ),
+    [balls]
+  );
+
+  const overGroups = useMemo(() => groupBallsByOver(realBalls), [realBalls]);
   const visibleGroups = showAllOvers
     ? overGroups
     : overGroups.slice(0, DEFAULT_VISIBLE_OVERS);
@@ -124,7 +138,7 @@ export default function BallFeed({ balls = [], loading = false }) {
     );
   }
 
-  if (balls.length === 0) {
+  if (realBalls.length === 0) {
     return (
       <div
         className="kb-surface-card p-[var(--kb-space-8)] text-center"
@@ -134,13 +148,15 @@ export default function BallFeed({ balls = [], loading = false }) {
           className="text-lg font-bold tracking-tight"
           style={{ color: 'var(--kb-text)' }}
         >
-          No deliveries yet
+          {isRealData ? 'No ball-by-ball feed available' : 'No deliveries yet'}
         </h2>
         <p
           className="mt-[var(--kb-space-2)] text-sm"
           style={{ color: 'var(--kb-text-secondary)' }}
         >
-          Ball-by-ball updates will appear here in real time as soon as play starts.
+          {isRealData
+            ? "Ball-by-ball updates aren't provided for this match by the API."
+            : 'Ball-by-ball updates will appear here in real time as soon as play starts.'}
         </p>
       </div>
     );

@@ -131,6 +131,7 @@ export default function Match({
   const matchMetaRef = useRef({ cycle: null, innings: null });
 
   const [match, setMatch] = useState(null);
+  const [selectedExternalMatch, setSelectedExternalMatch] = useState(null);
   const [scorecard, setScorecard] = useState(null);
   const [otherMatches, setOtherMatches] = useState({ matches: [], updatedAt: null });
   const [loadingOtherMatches, setLoadingOtherMatches] = useState(true);
@@ -185,17 +186,90 @@ export default function Match({
 
   const activeMatchId = match?.id ?? null;
 
+  // Build isolated match view when user clicks a different match in "Other matches".
+  const displayedMatch = useMemo(() => {
+    if (!selectedExternalMatch) return match;
+    const scores = Array.isArray(selectedExternalMatch.score)
+      ? selectedExternalMatch.score
+      : [];
+    const latest = scores.length > 0 ? scores[scores.length - 1] : null;
+    const first = scores.length > 0 ? scores[0] : null;
+    const innings = scores.length >= 2 ? 2 : 1;
+    const status = selectedExternalMatch.matchEnded
+      ? 'ended'
+      : !selectedExternalMatch.matchStarted
+        ? 'upcoming'
+        : 'live';
+    const homeName = selectedExternalMatch.teams?.[0] || 'Team A';
+    const awayName = selectedExternalMatch.teams?.[1] || 'Team B';
+    const homeShort = selectedExternalMatch.shortNames?.[0] || homeName.slice(0, 4).toUpperCase();
+    const awayShort = selectedExternalMatch.shortNames?.[1] || awayName.slice(0, 4).toUpperCase();
+    return {
+      ...(match ?? {}),
+      id: activeMatchId || selectedExternalMatch.id,
+      externalId: selectedExternalMatch.id,
+      teams: {
+        home: { name: homeName, shortName: homeShort },
+        away: { name: awayName, shortName: awayShort },
+      },
+      squads: { home: [], away: [] },
+      innings,
+      target: innings === 2 && first ? Number(first.runs ?? 0) + 1 : null,
+      status,
+      matchStarted: Boolean(selectedExternalMatch.matchStarted),
+      matchEnded: Boolean(selectedExternalMatch.matchEnded),
+      source: 'cricketdata',
+      matchType: selectedExternalMatch.matchType ?? '',
+      venue: selectedExternalMatch.venue ?? '',
+      statusText: selectedExternalMatch.status ?? '',
+      apiScores: scores,
+      score: latest
+        ? {
+            runs: latest.runs ?? 0,
+            wickets: latest.wickets ?? 0,
+            overs: String(latest.overs ?? '0'),
+            runRate: Number(latest.runRate ?? 0),
+          }
+        : { runs: 0, wickets: 0, overs: '0', runRate: 0 },
+      lastSummary: null,
+      nextPredictOver: null,
+    };
+  }, [match, selectedExternalMatch, activeMatchId]);
+
+  const displayedExternalId = displayedMatch?.externalId ?? null;
+
+  const handleSelectOtherMatch = useCallback(
+    (selected) => {
+      if (!selected) return;
+      if (match?.externalId && selected.id === match.externalId) {
+        setSelectedExternalMatch(null);
+      } else {
+        setSelectedExternalMatch(selected);
+      }
+      // Wipe match-specific UI state cleanly so zero bleed-over occurs between matches.
+      setBalls([]);
+      setScorecard(null);
+      setAnnouncement('');
+    },
+    [match?.externalId]
+  );
+
   const fetchScorecard = useCallback(async () => {
     if (!activeMatchId) return;
     try {
-      const res = await fetch(`/api/matches/${encodeURIComponent(activeMatchId)}/scorecard`);
+      const qs = displayedExternalId
+        ? `?externalId=${encodeURIComponent(displayedExternalId)}`
+        : '';
+      const res = await fetch(
+        `/api/matches/${encodeURIComponent(activeMatchId)}/scorecard${qs}`
+      );
       if (!res.ok) return;
       const data = await res.json();
       setScorecard(data);
     } catch {
       // Non-fatal: scorecard refreshes again on next ball or reconnect.
     }
-  }, [activeMatchId]);
+  }, [activeMatchId, displayedExternalId]);
 
   const fetchOtherMatches = useCallback(async () => {
     try {
@@ -413,9 +487,15 @@ export default function Match({
         setMatch((prev) =>
           prev ? { ...prev, lastSummary: msg.summary } : prev
         );
+        return;
+      }
+
+      if (msg.type === 'match_update') {
+        fetchMatch();
+        fetchOtherMatches();
       }
     },
-    [token, fetchMatch, fetchScorecard, fetchMyPredictions]
+    [token, fetchMatch, fetchOtherMatches, fetchScorecard, fetchMyPredictions]
   );
 
   const handleReconnect = useCallback(() => {
@@ -523,7 +603,9 @@ export default function Match({
     if (tabId === 'ask') {
       return (
         <Ask
+          key={displayedExternalId || activeMatchId || 'ask'}
           matchId={activeMatchId}
+          externalId={displayedExternalId}
           user={user}
           token={token}
           onOpenAuth={onOpenAuth}
@@ -536,24 +618,28 @@ export default function Match({
   }
 
   function renderFeedColumn() {
+    const isRealData = displayedMatch?.source === 'cricketdata';
     return (
       <div className="space-y-[var(--kb-space-4)] min-w-0">
-        <InningsSummaryCard
-          summary={match?.lastSummary}
-          currentCycle={match?.cycle ?? null}
-        />
+        {!isRealData && (
+          <InningsSummaryCard
+            summary={displayedMatch?.lastSummary}
+            currentCycle={displayedMatch?.cycle ?? null}
+          />
+        )}
         <BallFeed
-          balls={balls}
-          loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
+          balls={isRealData ? [] : balls}
+          isRealData={isRealData}
+          loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
         />
       </div>
     );
   }
 
-  const compactHeaderVisible = showCompactBar && Boolean(match);
-  const compactScore = match?.score ?? { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
-  const compactText = match
-    ? `${match.teams?.home?.shortName ?? ''} v ${match.teams?.away?.shortName ?? ''} ${compactScore.runs}/${compactScore.wickets} (${compactScore.overs}) RR ${Number(compactScore.runRate ?? 0).toFixed(2)}`
+  const compactHeaderVisible = showCompactBar && Boolean(displayedMatch);
+  const compactScore = displayedMatch?.score ?? { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
+  const compactText = displayedMatch
+    ? `${displayedMatch.teams?.home?.shortName ?? ''} v ${displayedMatch.teams?.away?.shortName ?? ''} ${displayedMatch.status === 'upcoming' ? 'UPCOMING' : `${compactScore.runs}/${compactScore.wickets} (${compactScore.overs}) RR ${Number(compactScore.runRate ?? 0).toFixed(2)}`}`
     : '';
 
   return (
@@ -673,14 +759,16 @@ export default function Match({
           matches={otherMatches.matches}
           updatedAt={otherMatches.updatedAt}
           loading={loadingOtherMatches}
+          selectedExternalId={displayedExternalId}
+          onSelectMatch={handleSelectOtherMatch}
         />
 
         <div ref={scoreStageRef}>
           <Scoreboard
-            match={match}
+            match={displayedMatch}
             loading={loadingMatch}
             socketStatus={socketStatus}
-            currentOverBalls={currentOverBalls}
+            currentOverBalls={displayedMatch?.source === 'cricketdata' ? [] : currentOverBalls}
             scorecard={scorecard}
           />
         </div>

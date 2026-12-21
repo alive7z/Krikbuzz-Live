@@ -177,13 +177,29 @@ export default function Scoreboard({
   const target = match?.target ?? null;
   const home = match?.teams?.home;
   const away = match?.teams?.away;
-  const isLive = socketStatus === 'live' && match;
   const isReconnecting = socketStatus === 'reconnecting';
+  const matchEnded = Boolean(match?.matchEnded || match?.status === 'ended');
+  const matchUpcoming = Boolean(
+    match && (match.matchStarted === false || match.status === 'upcoming')
+  );
+  const matchLive = Boolean(match && !matchEnded && !matchUpcoming);
+  const isRealData = match?.source === 'cricketdata';
+  const apiScores = Array.isArray(match?.apiScores) ? match.apiScores : [];
+  const realBatters = (scorecard?.batters || []).filter(
+    (b) => b && b.name && b.name !== '—'
+  );
+  const realBowler =
+    scorecard?.bowler && scorecard.bowler.name && scorecard.bowler.name !== '—'
+      ? scorecard.bowler
+      : null;
+  const realOverBalls = (currentOverBalls || []).filter(
+    (b) => b && b.kind !== 'snapshot' && b.batter !== '—'
+  );
 
   const legalBalls = parseOversToLegalBalls(score.overs);
   const runsNeeded = target !== null ? Math.max(0, target - score.runs) : null;
   const ballsLeft = Math.max(0, 120 - legalBalls);
-  const legalCountInOver = currentOverBalls.filter((b) => b.legal).length;
+  const legalCountInOver = realOverBalls.filter((b) => b.legal).length;
   const emptySlots = Math.max(0, 6 - legalCountInOver);
 
   return (
@@ -194,7 +210,12 @@ export default function Scoreboard({
       {/* Top status row */}
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
         <div className="flex items-center gap-[var(--kb-space-2)]">
-          {isLive ? (
+          {/* Single mutually exclusive badge derived strictly from match state */}
+          {matchEnded ? (
+            <span className="kb-status-pill">FINAL</span>
+          ) : matchUpcoming ? (
+            <span className="kb-status-pill">UPCOMING</span>
+          ) : matchLive ? (
             <span className="kb-live-badge">
               <span
                 className="inline-block w-1.5 h-1.5 rounded-full"
@@ -203,7 +224,17 @@ export default function Scoreboard({
               />
               LIVE
             </span>
-          ) : isReconnecting ? (
+          ) : (
+            <span className="kb-status-pill">Loading</span>
+          )}
+
+          {matchLive && !isRealData && (
+            <span className="kb-status-pill">
+              {innings === 2 ? '2nd Inn' : '1st Inn'}
+            </span>
+          )}
+
+          {isReconnecting && (
             <span
               className="kb-status-pill"
               style={{
@@ -211,32 +242,9 @@ export default function Scoreboard({
                 color: 'var(--kb-notice-text)',
               }}
             >
-              <span
-                className="inline-block w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--kb-notice-text)' }}
-                aria-hidden="true"
-              />
               Offline
             </span>
-          ) : (
-            <span className="kb-status-pill">Connecting</span>
           )}
-
-          <span className="kb-status-pill">
-            {innings === 2 ? '2nd Inn' : '1st Inn'}
-          </span>
-
-          <span className="kb-status-pill">
-            {match?.source === 'cricketdata'
-              ? match?.status === 'ended'
-                ? 'Final'
-                : match?.status === 'upcoming'
-                  ? 'Upcoming'
-                  : 'CricketData'
-              : match?.source === 'simulator'
-                ? 'Simulated'
-                : 'Loading'}
-          </span>
         </div>
 
         {home && away && (
@@ -266,17 +274,31 @@ export default function Scoreboard({
             className="kb-score-number mt-[var(--kb-space-1)]"
             style={{ color: 'var(--kb-text)' }}
           >
-            {match ? `${score.runs}/${score.wickets}` : '— / —'}
+            {match && !matchUpcoming ? `${score.runs}/${score.wickets}` : '—'}
           </div>
-          {match?.source === 'cricketdata' && match?.statusText && (
+          {apiScores.length > 0 && !matchUpcoming && (
+            <div className="mt-[var(--kb-space-2)] space-y-0.5">
+              {apiScores.map((s, idx) => (
+                <p
+                  key={idx}
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  <span style={{ color: 'var(--kb-text)' }}>{s.inning || `Innings ${idx + 1}`}:</span>{' '}
+                  {s.runs}/{s.wickets} ({s.overs} ov)
+                </p>
+              ))}
+            </div>
+          )}
+          {match?.statusText && (
             <p
               className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
-              style={{ color: 'var(--kb-text-secondary)', overflowWrap: 'anywhere' }}
+              style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
             >
               {match.statusText}
             </p>
           )}
-          {innings === 2 && target !== null && (
+          {matchLive && innings === 2 && target !== null && (
             <p
               className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
               style={{ color: 'var(--kb-text-secondary)' }}
@@ -345,8 +367,8 @@ export default function Scoreboard({
         </div>
       </div>
 
-      {/* Live batters & bowler strip */}
-      {scorecard && (scorecard.batters?.length > 0 || scorecard.bowler) && (
+      {/* Live batters & bowler strip (hidden when no real player stats exist) */}
+      {(realBatters.length > 0 || realBowler) && (
         <div
           className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t grid grid-cols-1 sm:grid-cols-2 gap-[var(--kb-space-3)]"
           style={{ borderColor: 'var(--kb-border)' }}
@@ -360,7 +382,7 @@ export default function Scoreboard({
               <span>Batting</span>
               <span style={{ fontVariantNumeric: 'tabular-nums' }}>R (B) · 4s · 6s</span>
             </div>
-            {(scorecard.batters || []).map((b) => (
+            {realBatters.map((b) => (
               <div
                 key={b.name}
                 className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm"
@@ -391,7 +413,7 @@ export default function Scoreboard({
             ))}
           </div>
 
-          {scorecard.bowler && (
+          {realBowler && (
             <div className="space-y-1.5 min-w-0 sm:border-l sm:pl-[var(--kb-space-4)]" style={{ borderColor: 'var(--kb-border)' }}>
               <div
                 className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider"
@@ -402,15 +424,15 @@ export default function Scoreboard({
               </div>
               <div className="flex items-center justify-between gap-[var(--kb-space-2)] text-sm">
                 <span className="font-semibold truncate" style={{ color: 'var(--kb-text)' }}>
-                  {scorecard.bowler.name}
+                  {realBowler.name}
                 </span>
                 <span
                   className="shrink-0 font-semibold"
                   style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
                 >
-                  {scorecard.bowler.wickets}-{scorecard.bowler.runs}
+                  {realBowler.wickets}-{realBowler.runs}
                   <span style={{ color: 'var(--kb-text-secondary)' }}>
-                    {' '}({scorecard.bowler.overs})
+                    {' '}({realBowler.overs})
                   </span>
                 </span>
               </div>
@@ -419,20 +441,21 @@ export default function Scoreboard({
         </div>
       )}
 
-      {/* This over circles strip */}
+      {/* This over circles strip (hidden when API provides no ball-by-ball) */}
+      {!isRealData && (
       <div className="mt-[var(--kb-space-4)] pt-[var(--kb-space-3)] border-t" style={{ borderColor: 'var(--kb-border)' }}>
         <div className="flex items-center gap-[var(--kb-space-3)] min-w-0">
           <span
             className="text-[11px] font-semibold uppercase tracking-wider shrink-0"
             style={{ color: 'var(--kb-text-secondary)' }}
           >
-            {currentOverBalls.length > 0 ? `Over ${currentOverBalls[0].over}` : 'This over'}
+            {realOverBalls.length > 0 ? `Over ${realOverBalls[0].over}` : 'This over'}
           </span>
           <div
             className="flex items-center gap-[var(--kb-space-2)] overflow-x-auto pb-0.5"
             aria-label="Current over deliveries"
           >
-            {currentOverBalls.map((ball) => {
+            {realOverBalls.map((ball) => {
               const { label, style } = getBallCircleStyle(ball);
               const isWideText = label.length > 2;
               return (
@@ -469,6 +492,7 @@ export default function Scoreboard({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }
