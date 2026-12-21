@@ -82,6 +82,10 @@ describe('Simulator (single writer, save-first, self-healing)', () => {
     const sim = createSimulator({ matchId: 'demo', onBall });
     await sim.init();
 
+    // Bowl ball 1 first so over 1 is already locked before installing the mock
+    await sim.bowlOnce({ extraType: null, batRuns: 0, runningExtras: 0, wicket: null });
+    onBall.mockClear();
+
     const realUpdateOne = Match.updateOne.bind(Match);
     const updateSpy = vi
       .spyOn(Match, 'updateOne')
@@ -93,25 +97,25 @@ describe('Simulator (single writer, save-first, self-healing)', () => {
 
     // Must NOT broadcast or mutate in-memory state on partial failure
     expect(onBall).not.toHaveBeenCalled();
-    expect(sim.getSnapshot().lastSeq).toBe(0);
+    expect(sim.getSnapshot().lastSeq).toBe(1);
     expect(sim.getSnapshot().needsResync).toBe(true);
 
-    // Ball 1 IS persisted in MongoDB even though Match.updateOne failed
-    const persistedAfterFail = await Ball.find({ matchId: 'demo' }).lean();
-    expect(persistedAfterFail.map((b) => b.seq)).toEqual([1]);
+    // Ball 2 IS persisted in MongoDB even though Match.updateOne failed
+    const persistedAfterFail = await Ball.find({ matchId: 'demo' }).sort({ seq: 1 }).lean();
+    expect(persistedAfterFail.map((b) => b.seq)).toEqual([1, 2]);
 
-    // Restore updateOne and bowl again — must resync and write seq 2 (no E11000!)
+    // Restore updateOne and bowl again — must resync and write seq 3 (no E11000!)
     updateSpy.mockImplementation(realUpdateOne);
 
     const next = await sim.bowlOnce({ extraType: null, batRuns: 2, runningExtras: 0, wicket: null });
-    expect(next.seq).toBe(2);
-    expect(next.score.runs).toBe(6); // 4 from seq 1 + 2 from seq 2
+    expect(next.seq).toBe(3);
+    expect(next.score.runs).toBe(6); // 4 from seq 2 + 2 from seq 3
     expect(sim.getSnapshot().needsResync).toBe(false);
     expect(onBall).toHaveBeenCalledTimes(1);
-    expect(onBall.mock.calls[0][0].seq).toBe(2);
+    expect(onBall.mock.calls[0][0].seq).toBe(3);
 
     const match = await Match.findById('demo').lean();
-    expect(match.lastSeq).toBe(2);
+    expect(match.lastSeq).toBe(3);
   });
 
   it('rebuilds exact score, strike, cycle, and lastSeq on restart after wides and no-balls', async () => {
