@@ -498,6 +498,7 @@ export function createCricketDataSync({
             away: { name: awayName, shortName: awayShort },
           },
           squads: sameExternalMatch ? (existing?.squads ?? { home: [], away: [] }) : { home: [], away: [] },
+          lastSummary: sameExternalMatch ? (existing?.lastSummary ?? null) : null,
           cycle,
           lastSeq: seq,
           state: nextState,
@@ -558,8 +559,19 @@ export function createCricketDataSync({
   function start() {
     if (timer) return;
     stopped = false;
-    // Kick off first sync asynchronously without blocking HTTP listen.
-    syncOnce().catch(() => {});
+    // Skip immediate upstream hit if MongoDB cache is already fresh (prevents burning quota on restarts).
+    ExternalCache.findById(EXTERNAL_CACHE_ID)
+      .select({ updatedAt: 1 })
+      .lean()
+      .then((doc) => {
+        if (stopped) return;
+        const lastMs = doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0;
+        if (lastMs && clockFn() - lastMs < pollIntervalMs) {
+          return;
+        }
+        return syncOnce();
+      })
+      .catch(() => {});
     timer = setInterval(() => {
       if (stopped) return;
       syncOnce().catch(() => {});
