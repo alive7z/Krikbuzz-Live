@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
 import Chat from '../components/Chat.jsx';
+import InningsSummaryCard from '../components/InningsSummaryCard.jsx';
 import Leaderboard from '../components/Leaderboard.jsx';
 import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
@@ -331,6 +332,13 @@ export default function Match({
 
       if (msg.type === 'commentary') {
         setBalls((prev) => patchBallCommentary(prev, msg));
+        return;
+      }
+
+      if (msg.type === 'innings_summary' && msg.summary) {
+        setMatch((prev) =>
+          prev ? { ...prev, lastSummary: msg.summary } : prev
+        );
       }
     },
     [token, fetchMatch, fetchMyPredictions]
@@ -381,10 +389,13 @@ export default function Match({
   function renderPanelContent() {
     if (currentTab.id === 'live') {
       return (
-        <BallFeed
-          balls={balls}
-          loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
-        />
+        <div className="space-y-[var(--kb-space-4)]">
+          <InningsSummaryCard summary={match?.lastSummary} />
+          <BallFeed
+            balls={balls}
+            loading={loadingMatch || (socketStatus === 'connecting' && balls.length === 0)}
+          />
+        </div>
       );
     }
 
