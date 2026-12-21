@@ -4,7 +4,11 @@ import { createGzip } from 'node:zlib';
 import { Router } from 'express';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
-import { computeScorecard, getScoreSummary } from '../domain/stats.js';
+import {
+  computeMatchAnalytics,
+  computeScorecard,
+  getScoreSummary,
+} from '../domain/stats.js';
 import { fetchScorecardForMatch } from '../live/cricketDataSync.js';
 
 const STRICT_NON_NEG_INT = /^\d+$/;
@@ -97,10 +101,14 @@ function toPublicMatch(match) {
   };
 }
 
-export function createMatchesRouter() {
+const ANALYTICS_CACHE_TTL_MS = 2000;
+
+export function createMatchesRouter({ clockFn = () => Date.now() } = {}) {
   const router = Router();
   // Cache scorecard per matchId until lastSeq or cycle changes.
   const scorecardCache = new Map();
+  // Short 2s TTL cache for analytics so a live crowd never storms MongoDB per ball.
+  const analyticsCache = new Map();
 
   router.get('/', async (req, res, next) => {
     try {
@@ -153,6 +161,54 @@ export function createMatchesRouter() {
         lastSeq,
       };
       scorecardCache.set(matchId, { lastSeq, cycle, payload });
+      return res.status(200).json(payload);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.get('/:id/analytics', async (req, res, next) => {
+    try {
+      const matchId = req.params.id;
+      const requestedExternalId =
+        typeof req.query.externalId === 'string' && req.query.externalId.trim()
+          ? req.query.externalId.trim()
+          : null;
+
+      const match = await Match.findById(matchId).lean();
+      if (!match) {
+        return res.status(404).json({ error: 'Match not found' });
+      }
+
+      if (requestedExternalId || match.source === 'cricketdata') {
+        return res.status(200).json({
+          available: false,
+          reason: 'Charts require ball-by-ball data',
+          innings: {},
+        });
+      }
+
+      const cycle = match.cycle ?? 1;
+      const now = clockFn();
+      const cached = analyticsCache.get(matchId);
+      if (
+        cached &&
+        cached.cycle === cycle &&
+        now - cached.fetchedAtMs < ANALYTICS_CACHE_TTL_MS
+      ) {
+        return res.status(200).json(cached.payload);
+      }
+
+      const cycleBalls = await Ball.find({ matchId, cycle })
+        .sort({ seq: 1 })
+        .lean();
+
+      const payload = {
+        available: true,
+        cycle,
+        ...computeMatchAnalytics(cycleBalls, match),
+      };
+      analyticsCache.set(matchId, { cycle, fetchedAtMs: now, payload });
       return res.status(200).json(payload);
     } catch (err) {
       return next(err);

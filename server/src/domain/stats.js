@@ -635,3 +635,139 @@ export function answerFromIntent(intentObj, balls = [], matchMeta = {}) {
       return ASK_FALLBACK;
   }
 }
+
+/**
+ * Pure per-innings analytics (Manhattan overs, cumulative Worm, CRR, projected score, RRR).
+ * Filters strictly to matchMeta.cycle, sorted ascending by seq, excluding snapshot/"—" rows.
+ */
+export function computeMatchAnalytics(balls = [], matchMeta = {}) {
+  const targetCycle = matchMeta?.cycle ?? 1;
+  const st = matchMeta?.state ?? {};
+  const matchStatus = st?.status ?? 'live';
+  const activeInnings = st?.innings ?? 1;
+
+  const cleanBalls = (Array.isArray(balls) ? balls : [])
+    .filter((b) => {
+      if (!b || typeof b !== 'object') return false;
+      if (b.kind === 'snapshot') return false;
+      if (b.batter === '—' || b.bowler === '—') return false;
+      if (typeof b.cycle === 'number' && b.cycle !== targetCycle) return false;
+      return b.innings === 1 || b.innings === 2;
+    })
+    .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+
+  const byInnings = { 1: [], 2: [] };
+  for (const b of cleanBalls) {
+    byInnings[b.innings].push(b);
+  }
+
+  function buildInningsAnalytics(inn, innBalls, innTarget) {
+    const overMap = new Map();
+    let totalRuns = 0;
+    let totalWickets = 0;
+    let totalLegalBalls = 0;
+
+    for (const b of innBalls) {
+      const overNum = Number(b.over);
+      if (!Number.isInteger(overNum) || overNum < 1 || overNum > 20) continue;
+
+      let entry = overMap.get(overNum);
+      if (!entry) {
+        entry = {
+          over: overNum,
+          runs: 0,
+          wickets: 0,
+          legalBalls: 0,
+          cumulativeRuns: 0,
+        };
+        overMap.set(overNum, entry);
+      }
+
+      const ballRuns = Number(b.runs) || 0;
+      entry.runs += ballRuns;
+      totalRuns += ballRuns;
+      if (b.wicket) {
+        entry.wickets += 1;
+        totalWickets += 1;
+      }
+      if (b.legal) {
+        entry.legalBalls += 1;
+        totalLegalBalls += 1;
+      }
+    }
+
+    const sortedOvers = Array.from(overMap.values()).sort((a, b) => a.over - b.over);
+    const maxOver = sortedOvers.length > 0 ? sortedOvers[sortedOvers.length - 1].over : 0;
+
+    // Fill intermediate overs cleanly only up to the last bowled over (never past it).
+    const overs = [];
+    const worm = [{ over: 0, runs: 0 }];
+    let running = 0;
+    for (let o = 1; o <= maxOver; o += 1) {
+      const row = overMap.get(o) ?? {
+        over: o,
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        cumulativeRuns: running,
+      };
+      running += row.runs;
+      const finalRow = { ...row, cumulativeRuns: running };
+      overs.push(finalRow);
+      worm.push({ over: o, runs: running });
+    }
+
+    const currentRunRate = calcRunRate(totalRuns, totalLegalBalls);
+    const isInningsLive = matchStatus === 'live' && activeInnings === inn;
+
+    const projectedScore =
+      inn === 1 && isInningsLive && totalLegalBalls > 0
+        ? Math.round(currentRunRate * 20)
+        : null;
+
+    const ballsRemaining = 120 - totalLegalBalls;
+    const requiredRunRate =
+      inn === 2 &&
+      isInningsLive &&
+      innTarget !== null &&
+      ballsRemaining > 0 &&
+      totalRuns < innTarget
+        ? round2(((innTarget - totalRuns) * 6) / ballsRemaining)
+        : null;
+
+    return {
+      runs: totalRuns,
+      wickets: totalWickets,
+      legalBalls: totalLegalBalls,
+      currentRunRate,
+      projectedScore,
+      target: inn === 2 ? innTarget : null,
+      requiredRunRate,
+      overs,
+      worm,
+    };
+  }
+
+  const innings = {};
+  const inn1 = buildInningsAnalytics(1, byInnings[1], null);
+  if (byInnings[1].length > 0 || activeInnings === 1) {
+    innings[1] = inn1;
+  }
+
+  const hasInn2 = byInnings[2].length > 0 || activeInnings === 2;
+  if (hasInn2) {
+    const derivedTarget =
+      typeof st?.target === 'number' && Number.isFinite(st.target)
+        ? st.target
+        : byInnings[1].length > 0
+          ? inn1.runs + 1
+          : null;
+    innings[2] = buildInningsAnalytics(2, byInnings[2], derivedTarget);
+  }
+
+  return {
+    currentInnings: activeInnings,
+    status: matchStatus,
+    innings,
+  };
+}
