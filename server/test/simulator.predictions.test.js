@@ -150,6 +150,7 @@ describe('Simulator over locking, prediction scoring, and broadcasts', () => {
 
     // Ball 6: 2 runs -> over 1 total = 8 -> bucket "6-10" (10 pts)
     await sim.bowlOnce(normal(2));
+    await sim.flushScoring();
 
     expect(timeline.map((t) => t.kind)).toEqual(['ball', 'over_complete', 'leaderboard']);
     expect(timeline[0].seq).toBe(6);
@@ -210,6 +211,7 @@ describe('Simulator over locking, prediction scoring, and broadcasts', () => {
     }
 
     // Now in innings 2; lockedOver reset to null
+    await sim.flushScoring();
     expect(sim.getSnapshot().state.innings).toBe(2);
     expect(sim.getSnapshot().lockedOver).toBeNull();
     const match = await Match.findById('demo').lean();
@@ -256,6 +258,7 @@ describe('Simulator over locking, prediction scoring, and broadcasts', () => {
 
     // Hit 6 on ball 1 of innings 2 over 1 -> wins mid-over, rolls to cycle 2
     await sim.bowlOnce(normal(6));
+    await sim.flushScoring();
 
     expect(sim.getSnapshot().state.cycle).toBe(2);
     expect(sim.getSnapshot().lockedOver).toBeNull();
@@ -303,7 +306,60 @@ describe('Simulator over locking, prediction scoring, and broadcasts', () => {
     expect(balls.map((b) => b.seq)).toEqual([1, 2, 3, 4, 5, 6]);
 
     const ball7 = await sim.bowlOnce(normal(4));
+    await sim.flushScoring();
     expect(ball7.seq).toBe(7);
     expect(balls).toHaveLength(7);
+  });
+
+  it('keeps next ball on time when end-of-over scoring is slowed to 4s', async () => {
+    const ballTimes = [];
+    const events = [];
+    const sim = createSimulator({
+      matchId: 'demo',
+      intervalMs: 250,
+      onBall: (b) => ballTimes.push({ seq: b.seq, at: Date.now() }),
+      onEvent: ({ payload }) => events.push({ type: payload.type, at: Date.now() }),
+    });
+    await sim.init();
+
+    // Bowl first 5 balls before starting the timed loop
+    for (let i = 0; i < 5; i++) {
+      await sim.bowlOnce(normal(1));
+    }
+
+    // Slow scoring down to 4 full seconds
+    vi.spyOn(Prediction, 'find').mockImplementationOnce(() => ({
+      lean: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        return [];
+      },
+    }));
+
+    sim.start();
+
+    // Wait for ball 7 (one ball AFTER the slow over-1 completion on ball 6)
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error('Ball 7 did not arrive on time')),
+        2000
+      );
+      const check = setInterval(() => {
+        if (ballTimes.some((b) => b.seq === 7)) {
+          clearInterval(check);
+          clearTimeout(timeout);
+          resolve();
+        }
+      }, 25);
+    });
+
+    const b6 = ballTimes.find((b) => b.seq === 6);
+    const b7 = ballTimes.find((b) => b.seq === 7);
+    expect(b7.at - b6.at).toBeLessThan(1000);
+    // Scoring is still running in the background queue when ball 7 arrives
+    expect(events.some((e) => e.type === 'over_complete')).toBe(false);
+
+    // Graceful shutdown waits for the queued scoring job to finish cleanly
+    await sim.stop();
+    expect(events.some((e) => e.type === 'over_complete')).toBe(true);
   });
 });
