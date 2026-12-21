@@ -53,6 +53,8 @@ export function createApp({
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
           'connect-src': ["'self'", 'ws:', 'wss:'],
+          'worker-src': ["'self'"],
+          'manifest-src': ["'self'"],
           'upgrade-insecure-requests': null,
         },
       },
@@ -86,7 +88,23 @@ export function createApp({
 
   const indexHtmlPath = clientDistPath ? path.join(clientDistPath, 'index.html') : null;
   if (indexHtmlPath && fs.existsSync(indexHtmlPath)) {
-    app.use(express.static(clientDistPath, { index: false }));
+    app.use(
+      express.static(clientDistPath, {
+        index: false,
+        setHeaders(res, filePath) {
+          const base = path.basename(filePath);
+          if (
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            /^workbox-.*\.js$/.test(base)
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (base === 'manifest.webmanifest') {
+            res.setHeader('Content-Type', 'application/manifest+json');
+          }
+        },
+      })
+    );
     app.get('/{*splat}', (req, res, next) => {
       if (
         req.path.startsWith('/api') ||
