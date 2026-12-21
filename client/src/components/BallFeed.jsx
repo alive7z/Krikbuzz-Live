@@ -203,7 +203,8 @@ export default function BallFeed({ balls = [], loading = false }) {
                   )}
                 </p>
                 <p
-                  className="mt-1 text-sm leading-snug"
+                  key={ball.commentary}
+                  className="mt-1 text-sm leading-snug kb-commentary-fade"
                   style={{ color: 'var(--kb-text)' }}
                 >
                   {ball.commentary}
