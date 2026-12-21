@@ -148,6 +148,8 @@ export function createWsHub({ server, path = '/ws', heartbeatMs = 30_000 } = {})
     if (!matchId) return;
     const msg = JSON.stringify(payload);
     for (const ws of rooms.get(matchId) ?? []) {
+      // Live only: never push non-ball events into ws.pending (seq dedupe expects balls).
+      if (Array.isArray(ws.pending)) continue;
       if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
         ws.terminate();
       } else if (ws.readyState === 1) {
