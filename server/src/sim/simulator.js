@@ -23,6 +23,7 @@ export function createSimulator({
   onCycle = () => {},
   onEvent = () => {},
   onInningsEnd = null,
+  onDuplicateKey = null,
   rng = Math.random,
 } = {}) {
   const hasRange =
@@ -190,12 +191,30 @@ export function createSimulator({
     // Capture lock timestamp BEFORE any innings/cycle reset
     const currentLockMs = overLocks[`${ballDoc.innings}_${ballDoc.over}`] ?? null;
 
-    // Save first (a): insert Ball document
-    const createdBall = await Ball.create({
-      ...ballDoc,
-      matchId,
-      createdAt,
-    });
+    // Save first (a): insert Ball document (guard E11000 cleanly in cluster mode)
+    let createdBall;
+    try {
+      createdBall = await Ball.create({
+        ...ballDoc,
+        matchId,
+        createdAt,
+      });
+    } catch (err) {
+      if (err?.code === 11000) {
+        needsResync = true;
+        running = false;
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        try {
+          onDuplicateKey?.(err);
+        } catch {
+          // Non-fatal callback error.
+        }
+      }
+      throw err;
+    }
 
     const matchSet = {
       lastSeq: seq,
