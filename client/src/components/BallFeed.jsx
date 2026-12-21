@@ -6,6 +6,16 @@ import {
 } from '../utils/matchState.js';
 
 const DEFAULT_VISIBLE_OVERS = 3;
+const LANG_STORAGE_KEY = 'krikbuzz_lang';
+
+function readStoredLang() {
+  if (typeof window === 'undefined' || !window.localStorage) return 'en';
+  try {
+    return window.localStorage.getItem(LANG_STORAGE_KEY) === 'hi' ? 'hi' : 'en';
+  } catch {
+    return 'en';
+  }
+}
 
 const FILTER_CHIPS = [
   { key: 'all', label: 'All' },
@@ -102,6 +112,16 @@ export default function BallFeed({
 }) {
   const [showAllOvers, setShowAllOvers] = useState(false);
   const [filterKey, setFilterKey] = useState('all');
+  const [lang, setLang] = useState(readStoredLang);
+
+  function handleLangChange(nextLang) {
+    setLang(nextLang);
+    try {
+      window.localStorage?.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // Ignore storage errors in private browsing.
+    }
+  }
 
   useEffect(() => {
     setFilterKey('all');
@@ -193,19 +213,59 @@ export default function BallFeed({
 
   return (
     <div className="space-y-[var(--kb-space-4)]">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <h2
           className="text-sm font-bold uppercase tracking-wider"
           style={{ color: 'var(--kb-text-secondary)' }}
         >
           Ball by Ball
         </h2>
-        <span
-          className="text-xs font-medium"
-          style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
-        >
-          {overGroups.length} over{overGroups.length === 1 ? '' : 's'}
-        </span>
+
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Commentary language"
+            className="inline-flex p-0.5 rounded-full"
+            style={{
+              backgroundColor: 'var(--kb-bg-elevated)',
+              border: '1px solid var(--kb-border)',
+            }}
+          >
+            {[
+              { id: 'en', label: 'EN' },
+              { id: 'hi', label: 'Hinglish' },
+            ].map((opt) => {
+              const active = lang === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleLangChange(opt.id)}
+                  className="kb-focusable px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                  style={{
+                    minHeight: '1.75rem',
+                    border: 'none',
+                    cursor: 'pointer',
+                    backgroundImage: active ? 'var(--kb-accent-gradient)' : 'none',
+                    backgroundColor: 'transparent',
+                    color: active ? 'var(--kb-text)' : 'var(--kb-text-secondary)',
+                    transition: 'all var(--kb-transition-fast)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span
+            className="text-xs font-medium"
+            style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+          >
+            {overGroups.length} over{overGroups.length === 1 ? '' : 's'}
+          </span>
+        </div>
       </div>
 
       {/* Instant client-side filter chips (hidden on real matches with empty ball feeds) */}
@@ -361,13 +421,21 @@ export default function BallFeed({
                         </span>
                       )}
                     </p>
-                    <p
-                      key={ball.commentary}
-                      className="mt-1 text-sm leading-snug kb-commentary-fade"
-                      style={{ color: 'var(--kb-text)' }}
-                    >
-                      {ball.commentary}
-                    </p>
+                    {(() => {
+                      const text =
+                        lang === 'hi' && ball.commentaryHinglish
+                          ? ball.commentaryHinglish
+                          : ball.commentary;
+                      return (
+                        <p
+                          key={`${lang}:${text}`}
+                          className="mt-1 text-sm leading-snug kb-commentary-fade"
+                          style={{ color: 'var(--kb-text)' }}
+                        >
+                          {text}
+                        </p>
+                      );
+                    })()}
                   </div>
                 </li>
               );

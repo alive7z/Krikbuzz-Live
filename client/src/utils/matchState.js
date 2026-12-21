@@ -27,22 +27,33 @@ export function mergeBalls(existingBalls, incomingBall, maxCount = MAX_BALLS_IN_
 }
 
 export function patchBallCommentary(existingBalls, update) {
-  if (
-    !Array.isArray(existingBalls) ||
-    !update ||
-    typeof update.seq !== 'number' ||
-    typeof update.commentary !== 'string'
-  ) {
+  if (!Array.isArray(existingBalls) || !update || typeof update.seq !== 'number') {
+    return existingBalls;
+  }
+
+  const hasEn = typeof update.commentary === 'string' && update.commentary.length > 0;
+  const hasHi =
+    typeof update.commentaryHinglish === 'string' && update.commentaryHinglish.length > 0;
+  if (!hasEn && !hasHi) {
     return existingBalls;
   }
 
   const idx = existingBalls.findIndex((b) => b.seq === update.seq);
-  if (idx === -1 || existingBalls[idx].commentary === update.commentary) {
+  if (idx === -1) return existingBalls;
+
+  const current = existingBalls[idx];
+  const enChanged = hasEn && current.commentary !== update.commentary;
+  const hiChanged = hasHi && current.commentaryHinglish !== update.commentaryHinglish;
+  if (!enChanged && !hiChanged) {
     return existingBalls;
   }
 
   const next = existingBalls.slice();
-  next[idx] = { ...next[idx], commentary: update.commentary };
+  next[idx] = {
+    ...current,
+    ...(enChanged ? { commentary: update.commentary } : {}),
+    ...(hiChanged ? { commentaryHinglish: update.commentaryHinglish } : {}),
+  };
   return next;
 }
 
