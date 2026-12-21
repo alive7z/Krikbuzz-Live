@@ -1,0 +1,200 @@
+import { WebSocketServer } from 'ws';
+import { Ball, toPublicBallMessage } from '../models/Ball.js';
+import { Match } from '../models/Match.js';
+
+const REPLAY_BATCH_SIZE = 200;
+const MAX_BUFFERED_BYTES = 1_000_000;
+const STRICT_NON_NEG_INT = /^\d+$/;
+
+function parseSinceParam(searchParams) {
+  if (!searchParams.has('since') || searchParams.get('since') === '') {
+    return { ok: true, value: null }; // live-only
+  }
+
+  const raw = searchParams.get('since');
+  if (!STRICT_NON_NEG_INT.test(raw)) {
+    return { ok: false, value: null };
+  }
+
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    return { ok: false, value: null };
+  }
+
+  return { ok: true, value: parsed };
+}
+
+export function createWsHub({ server, path = '/ws', heartbeatMs = 30_000 } = {}) {
+  const wss = new WebSocketServer({ server, path });
+  const rooms = new Map(); // matchId -> Set<WebSocket>
+
+  function removeFromRoom(matchId, ws) {
+    const room = rooms.get(matchId);
+    if (!room) return;
+    room.delete(ws);
+    if (room.size === 0) {
+      rooms.delete(matchId);
+    }
+  }
+
+  wss.on('connection', async (ws, req) => {
+    let joinedMatchId = null;
+
+    const cleanup = () => {
+      if (!joinedMatchId) return;
+      removeFromRoom(joinedMatchId, ws);
+      joinedMatchId = null;
+    };
+
+    // Register lifecycle handlers FIRST, before any await, so early drops never leak sockets.
+    ws.on('close', cleanup);
+    ws.on('error', () => ws.terminate());
+    ws.isAlive = true;
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
+
+    try {
+      const q = new URL(req.url || '/', 'http://localhost').searchParams;
+      const matchId = q.get('matchId')?.trim();
+      if (!matchId) {
+        return ws.close(1008, 'matchId required');
+      }
+
+      const sinceResult = parseSinceParam(q);
+      if (!sinceResult.ok) {
+        return ws.close(1008, 'Invalid since');
+      }
+      const since = sinceResult.value;
+
+      const exists = await Match.exists({ _id: matchId });
+      if (!exists) {
+        return ws.close(1008, 'Match not found');
+      }
+
+      // Guard against disconnects that occurred during the DB lookup above.
+      if (ws.readyState !== 1) return;
+
+      // Join room FIRST with pending buffer (when replaying) so no live ball slips through.
+      ws.pending = since !== null ? [] : null;
+      if (!rooms.has(matchId)) {
+        rooms.set(matchId, new Set());
+      }
+      rooms.get(matchId).add(ws);
+      joinedMatchId = matchId;
+
+      if (since !== null) {
+        let last = since;
+
+        while (ws.readyState === 1) {
+          const batch = await Ball.find({ matchId, seq: { $gt: last } })
+            .sort({ seq: 1 })
+            .limit(REPLAY_BATCH_SIZE)
+            .lean();
+
+          if (!batch.length) break;
+
+          await Promise.all(
+            batch.map(
+              (b) =>
+                new Promise((done) => {
+                  if (ws.readyState !== 1) return done();
+                  ws.send(JSON.stringify(toPublicBallMessage(b)), () => done());
+                })
+            )
+          );
+
+          last = batch.at(-1).seq;
+        }
+
+        // Drain held live balls synchronously (no awaits) to eliminate any gap/duplicate race.
+        const pending = Array.isArray(ws.pending) ? ws.pending : [];
+        pending.sort((a, b) => a.seq - b.seq);
+        for (const b of pending) {
+          if (b.seq > last && ws.readyState === 1) {
+            ws.send(JSON.stringify(toPublicBallMessage(b)));
+            last = b.seq;
+          }
+        }
+        ws.pending = null;
+      }
+    } catch (err) {
+      console.error('WebSocket connection error:', err);
+      if (ws.readyState === 1) {
+        ws.close(1011, 'Internal server error');
+      }
+    }
+  });
+
+  function fanOut(ball) {
+    if (!ball || !ball.matchId) {
+      console.warn('hub.fanOut skipped: missing ball.matchId');
+      return;
+    }
+
+    const msg = JSON.stringify(toPublicBallMessage(ball));
+    for (const ws of rooms.get(ball.matchId) ?? []) {
+      if (Array.isArray(ws.pending)) {
+        ws.pending.push(ball);
+      } else if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+        ws.terminate();
+      } else if (ws.readyState === 1) {
+        ws.send(msg);
+      }
+    }
+  }
+
+  function broadcast(matchId, payload) {
+    if (!matchId) return;
+    const msg = JSON.stringify(payload);
+    for (const ws of rooms.get(matchId) ?? []) {
+      if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+        ws.terminate();
+      } else if (ws.readyState === 1) {
+        ws.send(msg);
+      }
+    }
+  }
+
+  function getClientCount(matchId) {
+    if (matchId !== undefined) {
+      return rooms.get(matchId)?.size ?? 0;
+    }
+    let total = 0;
+    for (const room of rooms.values()) {
+      total += room.size;
+    }
+    return total;
+  }
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.isAlive) {
+        ws.terminate();
+        continue;
+      }
+      ws.isAlive = false;
+      ws.ping();
+    }
+  }, heartbeatMs);
+
+  heartbeat.unref?.();
+
+  function close() {
+    clearInterval(heartbeat);
+    for (const ws of wss.clients) {
+      ws.terminate();
+    }
+    rooms.clear();
+    return new Promise((resolve) => {
+      wss.close(() => resolve());
+    });
+  }
+
+  return {
+    fanOut,
+    broadcast,
+    getClientCount,
+    close,
+  };
+}
