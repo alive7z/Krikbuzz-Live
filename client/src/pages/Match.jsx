@@ -8,6 +8,7 @@ import Leaderboard from '../components/Leaderboard.jsx';
 import OtherMatchesRow from '../components/OtherMatchesRow.jsx';
 import Predict from '../components/Predict.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
+import WinProbBar from '../components/WinProbBar.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import {
   applyBallToAnalytics,
@@ -245,6 +246,8 @@ export default function Match({
             runRate: Number(latest.runRate ?? 0),
           }
         : { runs: 0, wickets: 0, overs: '0', runRate: 0 },
+      // Hide win probability on external matches unless server supplies one explicitly.
+      winProbability: selectedExternalMatch.winProbability ?? null,
       lastSummary: null,
       nextPredictOver: null,
     };
@@ -554,6 +557,13 @@ export default function Match({
 
       if (msg.type === 'commentary') {
         setBalls((prev) => patchBallCommentary(prev, msg));
+        return;
+      }
+
+      if (msg.type === 'win_prob' && msg.winProbability) {
+        setMatch((prev) =>
+          prev ? { ...prev, winProbability: msg.winProbability } : prev
+        );
         return;
       }
 
@@ -1013,7 +1023,7 @@ export default function Match({
           onBackToDemo={handleBackToDemo}
         />
 
-        <div ref={scoreStageRef}>
+        <div ref={scoreStageRef} className="space-y-[var(--kb-space-3)]">
           <Scoreboard
             match={displayedMatch}
             loading={loadingMatch}
@@ -1021,6 +1031,7 @@ export default function Match({
             currentOverBalls={displayedMatch?.source === 'cricketdata' ? [] : currentOverBalls}
             scorecard={scorecard}
           />
+          <WinProbBar winProbability={displayedMatch?.winProbability} />
         </div>
 
         {showReconnectingBanner && (
