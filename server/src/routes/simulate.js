@@ -15,20 +15,6 @@ export function createSimulateRouter({ requireAuth }) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
-      const cricketDataSync = req.app.locals.cricketDataSync;
-      if (cricketDataSync) {
-        if (matchId !== cricketDataSync.matchId) {
-          return res.status(404).json({ error: 'Sync not running for this match' });
-        }
-        const result = await cricketDataSync.syncOnce();
-        return res.status(result.changed ? 201 : 200).json({
-          synced: result.synced,
-          changed: Boolean(result.changed),
-          externalId: result.externalId ?? null,
-          reason: result.reason ?? null,
-        });
-      }
-
       const simulator = req.app.locals.simulator;
       if (!simulator) {
         return res.status(503).json({ error: 'Simulator unavailable' });

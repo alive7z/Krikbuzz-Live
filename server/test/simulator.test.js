@@ -262,4 +262,27 @@ describe('Simulator (single writer, save-first, self-healing)', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(onBall.mock.calls.length).toBe(countAtStop);
   });
+
+  it('supports random intervalMinMs/intervalMaxMs pacing without overlapping ticks', async () => {
+    const timestamps = [];
+    const sim = createSimulator({
+      matchId: 'demo',
+      intervalMinMs: 40,
+      intervalMaxMs: 60,
+      rng: () => 0.5, // deterministically picks 50ms
+      onBall: () => timestamps.push(Date.now()),
+    });
+    expect(sim.intervalMinMs).toBe(40);
+    expect(sim.intervalMaxMs).toBe(60);
+    await sim.init();
+
+    sim.start();
+    await new Promise((resolve) => setTimeout(resolve, 190));
+    await sim.stop();
+
+    expect(timestamps.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < timestamps.length; i += 1) {
+      expect(timestamps[i] - timestamps[i - 1]).toBeGreaterThanOrEqual(35);
+    }
+  });
 });

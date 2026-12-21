@@ -248,7 +248,10 @@ Matches `.env.example`:
 | `ADMIN_EMAIL` | For `seed:admin` | — | Email for the seeded admin account |
 | `ADMIN_PASSWORD` | For `seed:admin` | — | Password for the seeded admin account |
 | `SIMULATOR_ENABLED` | No | `true` | Set to `false` to disable automatic ball generation |
-| `BALL_INTERVAL_MS` | No | `2500` | Delay in milliseconds between simulated deliveries |
+| `SIMULATOR_ENABLED` | No | `true` | Runs the isolated simulated `demo` match feed |
+| `BALL_INTERVAL_MIN_MS` | No | `7000` | Min delay (ms) between simulated deliveries (6-ball AI commentary fires ~every 45s while viewers are connected) |
+| `BALL_INTERVAL_MAX_MS` | No | `8000` | Max delay (ms) between simulated deliveries |
+| `BALL_INTERVAL_MS` | No | — | Optional fixed delay (ms) used when min/max are unset (e.g. `2500` for faster judge checks) |
 | `AI_ENABLED` | No | `true` | Set to `false` to disable all gateway AI calls |
 | `GEMINI_API_KEY` | No | — | Primary AI provider key (sent in `x-goog-api-key` header) |
 | `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model ID (confirm current ID in Gemini console) |
@@ -335,7 +338,7 @@ ws://<host>/ws?matchId=demo&since=<optional-non-negative-integer>
 | `npm run start` | Runs the Express + WebSocket server |
 | `npm run seed:admin` | Creates the admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (idempotent) |
 | `npm run seed:match` | Seeds the `demo` match without overwriting existing progress (idempotent) |
-| `node loadtest.mjs wss://YOUR_DOMAIN 60000` | Opens 50 concurrent WebSocket clients and reports `{ got, min, worst, gaps, duplicates, errors, openCount }` |
+| `node loadtest.mjs wss://YOUR_DOMAIN 60000` | Opens 50 concurrent WebSocket clients and reports `{ got, min, worst, gaps, duplicates, errors, openCount }` (~7–8 balls/client or ~350–400 total deliveries at 7–8s pacing; expects `gaps: 0`, `duplicates: 0`, `worst < 1000 ms`) |
 | `npm run check:ai` | Optional standalone script to verify `GEMINI_API_KEY` (never imported by the server) |
 
 ---

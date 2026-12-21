@@ -12,17 +12,32 @@ import {
   generateNextBallEvent,
 } from '../domain/applyBall.js';
 
-const MAX_BALL_GAP_WARN_MS = 3000;
+const DEFAULT_MAX_BALL_GAP_WARN_MS = 3000;
 
 export function createSimulator({
   matchId = 'demo',
   intervalMs = 2500,
+  intervalMinMs = null,
+  intervalMaxMs = null,
   onBall = () => {},
   onCycle = () => {},
   onEvent = () => {},
   onInningsEnd = null,
   rng = Math.random,
 } = {}) {
+  const hasRange =
+    Number.isFinite(intervalMinMs) &&
+    Number.isFinite(intervalMaxMs) &&
+    intervalMinMs >= 0 &&
+    intervalMaxMs >= intervalMinMs;
+  const minDelayMs = hasRange ? Math.floor(intervalMinMs) : Math.max(0, Number(intervalMs) || 2500);
+  const maxDelayMs = hasRange ? Math.floor(intervalMaxMs) : minDelayMs;
+  const maxGapWarnMs = Math.max(DEFAULT_MAX_BALL_GAP_WARN_MS, maxDelayMs + 500);
+
+  function pickNextIntervalMs() {
+    if (minDelayMs === maxDelayMs) return minDelayMs;
+    return minDelayMs + Math.floor(rng() * (maxDelayMs - minDelayMs + 1));
+  }
   let state = null;
   let lastSeq = 0;
   let lastBallTs = null;
@@ -231,9 +246,9 @@ export function createSimulator({
 
     if (lastBallTs !== null) {
       const gapMs = ts - lastBallTs;
-      if (gapMs > MAX_BALL_GAP_WARN_MS) {
+      if (gapMs > maxGapWarnMs) {
         console.warn(
-          `[simulator] ball gap ${gapMs}ms exceeded ${MAX_BALL_GAP_WARN_MS}ms (seq=${seq})`
+          `[simulator] ball gap ${gapMs}ms exceeded ${maxGapWarnMs}ms (seq=${seq})`
         );
       }
     }
@@ -308,7 +323,7 @@ export function createSimulator({
     return enqueue(() => bowlOnceInternal(overrideEvent));
   }
 
-  function scheduleNext(delayMs = intervalMs) {
+  function scheduleNext(delayMs = pickNextIntervalMs()) {
     if (stopped || !running) return;
     timer = setTimeout(async () => {
       timer = null;
@@ -323,7 +338,7 @@ export function createSimulator({
 
       // Time the next ball from when the current one STARTED (never overlapping).
       const elapsed = Date.now() - startedAt;
-      const delay = Math.max(0, intervalMs - elapsed);
+      const delay = Math.max(0, pickNextIntervalMs() - elapsed);
       scheduleNext(delay);
     }, delayMs);
   }
@@ -332,7 +347,7 @@ export function createSimulator({
     if (running) return;
     stopped = false;
     running = true;
-    scheduleNext(intervalMs);
+    scheduleNext(pickNextIntervalMs());
   }
 
   async function stop() {
@@ -360,6 +375,8 @@ export function createSimulator({
 
   return {
     matchId,
+    intervalMinMs: minDelayMs,
+    intervalMaxMs: maxDelayMs,
     init,
     bowlOnce,
     flushScoring,

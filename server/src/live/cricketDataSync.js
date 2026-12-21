@@ -1,5 +1,4 @@
 import { ExternalCache } from '../models/ExternalCache.js';
-import { Match } from '../models/Match.js';
 import { calcRunRate } from '../domain/stats.js';
 
 export const EXTERNAL_CACHE_ID = 'cricketdata_current_matches';
@@ -504,114 +503,14 @@ export function createCricketDataSync({
     );
 
     const featured = pickFeaturedMatch(sortedMatches);
-    if (!featured) {
-      return { synced: true, changed: false, reason: 'no_matches', hitsToday: lastKnownHitsToday };
-    }
-
-    const existing = await Match.findById(matchId).lean();
-    const inningsCount = featured.score.length;
-    const innings = inningsCount >= 2 ? 2 : 1;
-    const latestScore = inningsCount > 0 ? featured.score[inningsCount - 1] : null;
-    const firstScore = inningsCount > 0 ? featured.score[0] : null;
-
-    const runs = latestScore?.runs ?? 0;
-    const wickets = latestScore?.wickets ?? 0;
-    const overs = latestScore?.overs ?? '0';
-    const legalBalls = oversToLegalBalls(overs);
-    const target = innings === 2 && firstScore ? firstScore.runs + 1 : null;
-    const status = featured.matchEnded
-      ? 'ended'
-      : !featured.matchStarted
-        ? 'upcoming'
-        : 'live';
-
-    const snapshotKey = `${featured.id}:${innings}:${runs}:${wickets}:${overs}:${featured.status}:${status}`;
-    const sameExternalMatch =
-      existing?.source === 'cricketdata' && existing?.externalId === featured.id;
-
-    if (sameExternalMatch && existing?.lastSnapshotKey === snapshotKey) {
-      await Match.updateOne(
-        { _id: matchId },
-        { $set: { lastSyncedAt: new Date(nowMs) } }
-      );
-      return {
-        synced: true,
-        changed: false,
-        externalId: featured.id,
-        hitsToday: lastKnownHitsToday,
-      };
-    }
-
-    const cycle = sameExternalMatch
-      ? Number(existing?.cycle ?? 1)
-      : Number(existing?.cycle ?? 0) + 1;
-    const homeName = featured.teams[0] || 'Team A';
-    const awayName = featured.teams[1] || 'Team B';
-    const homeShort = featured.shortNames[0] || deriveShortName(homeName);
-    const awayShort = featured.shortNames[1] || deriveShortName(awayName);
-    const lockedOver =
-      status === 'live'
-        ? Math.max(1, Math.floor(legalBalls / 6) + 1)
-        : status === 'ended'
-          ? Math.max(1, Math.floor(legalBalls / 6))
-          : null;
-
-    const createdAt = new Date(nowMs);
-    const nextState = {
-      cycle,
-      innings,
-      runs,
-      wickets,
-      legalBalls,
-      extras: 0,
-      target,
-      status,
-      matchStarted: featured.matchStarted,
-      matchEnded: featured.matchEnded,
-      apiScores: featured.score,
-      teams: {
-        home: { name: homeName, shortName: homeShort },
-        away: { name: awayName, shortName: awayShort },
-      },
-      squads: { home: [], away: [] },
-    };
-
-    // SAVE FIRST into Match state only — NEVER insert score snapshots as fake 20.6 Ball rows.
-    await Match.updateOne(
-      { _id: matchId },
-      {
-        $set: {
-          teams: {
-            home: { name: homeName, shortName: homeShort },
-            away: { name: awayName, shortName: awayShort },
-          },
-          squads: { home: [], away: [] },
-          lastSummary: null,
-          cycle,
-          state: nextState,
-          lockedOver,
-          lockedAt: createdAt,
-          source: 'cricketdata',
-          externalId: featured.id,
-          matchType: featured.matchType,
-          venue: featured.venue,
-          statusText: featured.status,
-          lastSnapshotKey: snapshotKey,
-          lastSyncedAt: createdAt,
-        },
-      },
-      { upsert: true }
-    );
-
+    // Real CricketData matches stay strictly in ExternalCache — never overwrite Match _id: "demo".
     try {
       onEvent({
         matchId,
         payload: {
-          type: 'match_update',
-          externalId: featured.id,
-          status,
-          statusText: featured.status,
-          scores: featured.score,
+          type: 'external_matches_update',
+          count: sortedMatches.length,
+          updatedAt: new Date(nowMs).toISOString(),
         },
       });
     } catch (err) {
@@ -620,8 +519,9 @@ export function createCricketDataSync({
 
     return {
       synced: true,
-      changed: true,
-      externalId: featured.id,
+      changed: sortedMatches.length > 0,
+      externalId: featured?.id ?? null,
+      count: sortedMatches.length,
       hitsToday: lastKnownHitsToday,
     };
   }

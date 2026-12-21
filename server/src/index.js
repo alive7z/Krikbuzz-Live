@@ -17,9 +17,30 @@ try {
   process.exit(1);
 }
 
-function getBallIntervalMs() {
-  const parsed = Number(process.env.BALL_INTERVAL_MS ?? 2500);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 2500;
+function getBallIntervalRange() {
+  const minRaw = process.env.BALL_INTERVAL_MIN_MS;
+  const maxRaw = process.env.BALL_INTERVAL_MAX_MS;
+  const fixedRaw = process.env.BALL_INTERVAL_MS;
+
+  const hasMin = minRaw !== undefined && String(minRaw).trim() !== '';
+  const hasMax = maxRaw !== undefined && String(maxRaw).trim() !== '';
+  if (hasMin && hasMax) {
+    const min = Number(minRaw);
+    const max = Number(maxRaw);
+    if (Number.isFinite(min) && Number.isFinite(max) && min > 0 && max >= min) {
+      return { intervalMinMs: Math.floor(min), intervalMaxMs: Math.floor(max) };
+    }
+  }
+
+  if (fixedRaw !== undefined && String(fixedRaw).trim() !== '') {
+    const fixed = Number(fixedRaw);
+    if (Number.isFinite(fixed) && fixed > 0) {
+      return { intervalMinMs: Math.floor(fixed), intervalMaxMs: Math.floor(fixed) };
+    }
+  }
+
+  // Default 7–8s simulated live pace (keeps 6-ball AI commentary ~45s apart).
+  return { intervalMinMs: 7000, intervalMaxMs: 8000 };
 }
 
 async function start() {
@@ -34,9 +55,9 @@ async function start() {
     const hasCricketKey = Boolean(String(process.env.CRICKETDATA_API_KEY ?? '').trim());
     const cricketDataEnabled =
       process.env.CRICKET_DATA_ENABLED !== 'false' && hasCricketKey;
-    // Never silently fall back to fake simulated balls when real data is enabled or configured.
-    const simEnabled =
-      !cricketDataEnabled && process.env.SIMULATOR_ENABLED === 'true';
+    // Simulated "demo" match is the primary live feed by default, strictly isolated from CricketData.
+    const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
+    const ballRange = getBallIntervalRange();
 
     const commentaryBatcher = createCommentaryBatcher({
       getClientCount: (matchId) => hub?.getClientCount(matchId) ?? 0,
@@ -45,17 +66,11 @@ async function start() {
       onCommentary: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
     });
 
-    if (cricketDataEnabled) {
-      cricketDataSync = createCricketDataSync({
-        matchId: 'demo',
-        env: process.env,
-        onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
-      });
-      await cricketDataSync.init();
-    } else if (simEnabled) {
+    if (simEnabled) {
       simulator = createSimulator({
         matchId: 'demo',
-        intervalMs: getBallIntervalMs(),
+        intervalMinMs: ballRange.intervalMinMs,
+        intervalMaxMs: ballRange.intervalMaxMs,
         onBall: (ball) => {
           hub?.fanOut(ball);
           commentaryBatcher.enqueue(ball);
@@ -70,10 +85,15 @@ async function start() {
           }),
       });
       await simulator.init();
-    } else {
-      console.warn(
-        'Neither CRICKETDATA_API_KEY (real feed) nor SIMULATOR_ENABLED=true is active; serving stored DB state only.'
-      );
+    }
+
+    if (cricketDataEnabled) {
+      cricketDataSync = createCricketDataSync({
+        matchId: 'demo',
+        env: process.env,
+        onEvent: ({ matchId, payload }) => hub?.broadcast(matchId, payload),
+      });
+      await cricketDataSync.init();
     }
 
     const app = createApp({
@@ -86,14 +106,19 @@ async function start() {
     hub = createWsHub({ server });
     app.locals.hub = hub;
 
+    if (simulator) {
+      simulator.start();
+      const paceLabel =
+        ballRange.intervalMinMs === ballRange.intervalMaxMs
+          ? `${ballRange.intervalMinMs}ms`
+          : `${ballRange.intervalMinMs}-${ballRange.intervalMaxMs}ms`;
+      console.log(`Simulator started (interval=${paceLabel})`);
+    }
     if (cricketDataSync) {
       cricketDataSync.start();
       console.log(
-        `CricketData sync started (poll=${cricketDataSync.pollIntervalMs}ms, maxDailyHits=${cricketDataSync.maxDailyHits})`
+        `CricketData cache sync started (read-only, poll=${cricketDataSync.pollIntervalMs}ms, maxDailyHits=${cricketDataSync.maxDailyHits})`
       );
-    } else if (simulator) {
-      simulator.start();
-      console.log(`Simulator started (interval=${getBallIntervalMs()}ms)`);
     }
 
     server.listen(config.port, () => {

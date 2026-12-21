@@ -148,9 +148,23 @@ describe('Real CricketData sync (mocked, zero live quota spent)', () => {
     ]);
   });
 
-  it('saves snapshots into Match only (never fake 20.6 Ball rows), deduplicates polls, and paginates page 2 safely', async () => {
+  it('writes real matches strictly to ExternalCache, never modifies Match _id: "demo", and paginates page 2 safely', async () => {
     let now = Date.parse('2026-12-21T12:00:00.000Z');
     const events = [];
+    // Seed an active simulated "demo" match that CricketData sync must NEVER overwrite.
+    await Match.create({
+      _id: 'demo',
+      teams: {
+        home: { name: 'Mumbai Meteors', shortName: 'MM' },
+        away: { name: 'Jaipur Thunder', shortName: 'JT' },
+      },
+      squads: { home: ['A. Rao'], away: ['K. Singh'] },
+      cycle: 5,
+      lastSeq: 42,
+      source: 'simulator',
+      state: { status: 'live', innings: 1, runs: 10, wickets: 0, legalBalls: 6 },
+    });
+
     const fetchImpl = vi
       .fn()
       // Page 1: no live matches, totalRows=40 -> triggers safe page 2 fetch
@@ -209,20 +223,23 @@ describe('Real CricketData sync (mocked, zero live quota spent)', () => {
 
     await sync.init();
     const res = await sync.syncOnce();
-    expect(res).toMatchObject({ synced: true, changed: true, externalId: 'live-ind-1' });
+    expect(res).toMatchObject({ synced: true, changed: true, externalId: 'live-ind-1', count: 2 });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     // Zero fake Ball rows created!
     expect(await Ball.countDocuments({ matchId: 'demo' })).toBe(0);
 
+    // CRITICAL: Match _id: "demo" MUST remain completely untouched!
     const storedMatch = await Match.findById('demo').lean();
-    expect(storedMatch.externalId).toBe('live-ind-1');
-    expect(storedMatch.state.apiScores[0].inning).toBe('India Innings 1');
-    expect(storedMatch.lastSummary).toBeNull();
-    expect(storedMatch.squads).toEqual({ home: [], away: [] });
-    expect(events[0]?.payload?.type).toBe('match_update');
+    expect(storedMatch.source).toBe('simulator');
+    expect(storedMatch.teams.home.shortName).toBe('MM');
+    expect(storedMatch.squads.home).toEqual(['A. Rao']);
+    expect(storedMatch.cycle).toBe(5);
+    expect(storedMatch.lastSeq).toBe(42);
+    expect(events[0]?.payload?.type).toBe('external_matches_update');
 
     const cacheDoc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();
     expect(cacheDoc.matches.map((m) => m.id)).toEqual(['live-ind-1', 'ended-1']);
+    expect(cacheDoc.matches[0].score[0].inning).toBe('India Innings 1');
     expect(JSON.stringify(cacheDoc)).not.toContain('secret-key-xyz');
 
     const app = createApp({
@@ -230,11 +247,10 @@ describe('Real CricketData sync (mocked, zero live quota spent)', () => {
       cricketDataSync: sync,
       useDbLiveScores: true,
     });
-    const matchesRes = await request(app).get('/api/matches');
-    expect(matchesRes.status).toBe(200);
-    expect(matchesRes.body.matches[0].matchStarted).toBe(true);
-    expect(matchesRes.body.matches[0].matchEnded).toBe(false);
-    expect(matchesRes.body.matches[0].apiScores).toHaveLength(1);
+    const liveRes = await request(app).get('/api/live-scores');
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.body.matches.map((m) => m.id)).toEqual(['live-ind-1', 'ended-1']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it('computeScorecard ignores snapshot and placeholder "—" rows', () => {

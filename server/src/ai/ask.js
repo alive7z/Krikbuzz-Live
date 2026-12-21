@@ -468,14 +468,13 @@ export async function askMatch({
     return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
   }
 
-  // Real CricketData mode: answer from the actual selected external match snapshot first.
+  // When a real CricketData externalId is explicitly selected, answer strictly from ExternalCache.
   let realApiMatch = null;
-  if (externalId || match.source === 'cricketdata') {
+  if (externalId) {
     const cacheDoc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();
-    const targetExternalId = externalId || match.externalId;
     realApiMatch =
       (Array.isArray(cacheDoc?.matches) ? cacheDoc.matches : []).find(
-        (m) => m.id === targetExternalId
+        (m) => m.id === externalId
       ) || null;
 
     if (!realApiMatch && match.source === 'cricketdata') {
