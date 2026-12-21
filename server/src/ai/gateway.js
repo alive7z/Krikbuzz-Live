@@ -185,9 +185,14 @@ export function createAiGateway(options = {}) {
     }
   }
 
-  function logFailure(feature, provider, detail, secrets) {
+  function logFailure(feature, provider, detail, secrets, extra = null) {
     const clean = sanitizeDetail(detail, secrets);
-    onDiagnostic?.({ feature, provider, detail: clean });
+    onDiagnostic?.({
+      feature,
+      provider,
+      detail: clean,
+      ...(extra && typeof extra === 'object' ? extra : {}),
+    });
     if (!logger || typeof logger.warn !== 'function') return;
     const key = `${feature}:${provider}`;
     const now = clockFn();
@@ -196,7 +201,9 @@ export function createAiGateway(options = {}) {
       return;
     }
     lastWarnAt.set(key, now);
-    logger.warn(`[ai] ${feature} ${provider} failed: ${clean}`);
+    const msPart =
+      extra && Number.isFinite(extra.durationMs) ? ` (${extra.durationMs}ms)` : '';
+    logger.warn(`[ai] ${feature} ${provider} failed${msPart}: ${clean}`);
   }
 
   function buildGeminiBody({ systemPrompt, userPrompt, jsonMode, temperature, minimal }) {
@@ -433,43 +440,69 @@ export function createAiGateway(options = {}) {
       const deadline = clockFn() + safeTimeoutMs;
       let lastReason = 'provider_failed';
 
-      if (geminiKey) {
-        const geminiResult = await callGemini({
-          feature,
-          apiKey: geminiKey,
-          model: geminiModel,
-          systemPrompt,
-          userPrompt,
-          jsonMode,
-          temperature,
-          deadline,
-          secrets,
-        });
-        if (geminiResult.ok) {
-          return geminiResult;
-        }
-        lastReason = geminiResult.reason;
-      }
+      const primaryPref = String(env.AI_PRIMARY_PROVIDER ?? 'gemini').trim().toLowerCase();
+      const orderedProviders =
+        primaryPref === 'groq' ? ['groq', 'gemini'] : ['gemini', 'groq'];
+      const activeProviders = orderedProviders.filter((p) =>
+        p === 'gemini' ? Boolean(geminiKey) : Boolean(groqKey)
+      );
 
-      if (groqKey) {
-        const remainingForGroq = deadline - clockFn();
-        if (remainingForGroq >= MIN_FALLBACK_TIME_MS || !geminiKey) {
-          const groqResult = await callGroq({
+      for (let i = 0; i < activeProviders.length; i += 1) {
+        const provider = activeProviders[i];
+        const hasBackup = i < activeProviders.length - 1;
+        const remaining = deadline - clockFn();
+
+        if (i > 0 && remaining < MIN_FALLBACK_TIME_MS) {
+          logFailure(
             feature,
-            apiKey: groqKey,
-            model: groqModel,
-            systemPrompt,
-            userPrompt,
-            jsonMode,
-            temperature,
-            deadline,
+            provider,
+            `fallback_skipped (remaining=${Math.max(0, remaining)}ms)`,
             secrets,
-          });
-          if (groqResult.ok) {
-            return groqResult;
-          }
-          lastReason = groqResult.reason;
+            { fallbackSkipped: true, remainingMs: Math.max(0, remaining) }
+          );
+          break;
         }
+
+        // Cap primary provider's share so a slow/503 primary never starves the backup provider.
+        const providerDeadline = hasBackup
+          ? Math.min(
+              deadline,
+              clockFn() + Math.max(800, Math.floor(safeTimeoutMs * 0.5))
+            )
+          : deadline;
+
+        const t0 = clockFn();
+        const result =
+          provider === 'gemini'
+            ? await callGemini({
+                feature,
+                apiKey: geminiKey,
+                model: geminiModel,
+                systemPrompt,
+                userPrompt,
+                jsonMode,
+                temperature,
+                deadline: providerDeadline,
+                secrets,
+              })
+            : await callGroq({
+                feature,
+                apiKey: groqKey,
+                model: groqModel,
+                systemPrompt,
+                userPrompt,
+                jsonMode,
+                temperature,
+                deadline: providerDeadline,
+                secrets,
+              });
+
+        if (result.ok) {
+          return result;
+        }
+        const durationMs = Math.max(0, clockFn() - t0);
+        onDiagnostic?.({ feature, provider, detail: `failed:${result.reason}`, durationMs });
+        lastReason = result.reason;
       }
 
       return { ok: false, text: null, provider: null, reason: lastReason };

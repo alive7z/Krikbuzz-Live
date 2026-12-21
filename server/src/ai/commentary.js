@@ -30,6 +30,7 @@ function snapshotBall(ball) {
   return {
     matchId: ball.matchId,
     seq: ball.seq,
+    kind: ball.kind === 'snapshot' ? 'snapshot' : 'ball',
     innings: ball.innings,
     over: ball.over,
     ball: ball.ball,
@@ -143,6 +144,12 @@ export function createCommentaryBatcher({
 
       const cleanLine = normalizeCommentaryLine(item.commentary);
       const allowed = buildAllowedNumbersForBall(ball);
+      if (ball.kind === 'snapshot' && typeof ball.commentary === 'string') {
+        const verifiedTokens = ball.commentary.match(/\d+(?:\.\d+)?/g) ?? [];
+        for (const tok of verifiedTokens) {
+          allowed.add(String(Number(tok)));
+        }
+      }
       const context = buildBallValidationContext(ball);
 
       if (hasInvalidNumber(cleanLine, allowed, context)) {
@@ -214,11 +221,10 @@ export function createCommentaryBatcher({
 
       buffer.push(snapshotBall(ball));
 
-      if (buffer.length >= batchSize) {
-        const balls = buffer.splice(0, batchSize);
-        if (buffer.length === 0) {
-          buffers.delete(matchId);
-        }
+      const flushThreshold = ball.kind === 'snapshot' ? 1 : batchSize;
+      if (buffer.length >= flushThreshold) {
+        const balls = buffer.splice(0, buffer.length);
+        buffers.delete(matchId);
 
         // Drop oldest pending batch so stale commentary never piles up behind slow AI.
         while (pendingQueue.length >= maxPendingBatches) {
