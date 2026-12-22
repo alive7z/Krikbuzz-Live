@@ -14,7 +14,7 @@ function normalizeDevanagariDigits(text) {
 const MILESTONE_CHECKS = Object.freeze([
   { re: /\bdozen\b/i, flag: 'isDozen' },
   { re: /\b(?:half[-\s]?century|fifty)\b/i, flag: 'isHalfCentury' },
-  { re: /\b(?:century|hundred)\b/i, flag: 'isCentury' },
+  { re: /(?<!half[-\s])\b(?:century|hundred)\b/i, flag: 'isCentury' },
   { re: /\bthousand\b/i, flag: 'isThousand' },
   { re: /\bhat[-\s]?trick\b/i, flag: 'isHatTrick' },
 ]);
@@ -296,6 +296,7 @@ export function hasInvalidNumber(text, allowedNumbers, context = {}, options = {
   const wordMatches = remainingText.match(SINGLE_WORD_NUMBER_RE) ?? [];
   for (const word of wordMatches) {
     const lower = word.toLowerCase();
+    if (lower === 'fifty' && context?.isHalfCentury) continue;
     const value = ONES_AND_TEENS[lower] ?? TENS[lower];
     if (value !== undefined && !allowed.has(String(value))) {
       return true;
