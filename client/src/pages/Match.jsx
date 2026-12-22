@@ -1433,6 +1433,7 @@ export default function Match({
             currentOverBalls={displayedMatch?.source === 'cricketdata' ? [] : currentOverBalls}
             scorecard={scorecard}
             offlineSnapshotMeta={offlineSnapshotMeta}
+            onBackToDemo={displayedMatch?.source === 'cricketdata' ? handleBackToDemo : null}
           />
           <WinProbBar
             winProbability={displayedMatch?.winProbability}

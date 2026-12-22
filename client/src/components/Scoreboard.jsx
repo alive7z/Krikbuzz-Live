@@ -170,6 +170,7 @@ export default function Scoreboard({
   currentOverBalls = [],
   scorecard = null,
   offlineSnapshotMeta = null,
+  onBackToDemo = null,
 }) {
   if (loading && !match) {
     return <ScoreboardSkeleton />;
@@ -227,6 +228,45 @@ export default function Scoreboard({
       className="kb-stage p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)]"
       aria-label="Match score stage"
     >
+      {isRealData && typeof onBackToDemo === 'function' && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)] pb-[var(--kb-space-3)] mb-[var(--kb-space-3)] border-b"
+          style={{ borderColor: 'var(--kb-border)' }}
+        >
+          <button
+            type="button"
+            onClick={onBackToDemo}
+            className="kb-btn-secondary kb-focusable"
+            style={{
+              minHeight: '2.5rem',
+              padding: '0.35rem 0.9rem',
+              fontSize: '0.8125rem',
+            }}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            Back to Demo Match
+          </button>
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-muted)' }}
+          >
+            Real Match (Read-only)
+          </span>
+        </div>
+      )}
+
       {/* Top status row */}
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
         <div className="flex items-center gap-[var(--kb-space-2)]">
