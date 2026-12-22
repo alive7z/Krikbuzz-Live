@@ -123,85 +123,85 @@
   --kb-wicket-text-soft: #991b1b;
 }
 
-/* Dark theme (default — original navy + blue/pink palette) */
+/* Dark theme (default — Aurora palette) */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
   /* Core surfaces */
-  --kb-bg: #070a12;
-  --kb-bg-elevated: #0d1220;
-  --kb-card: #12192b;
-  --kb-card-hover: #172038;
-  --kb-stage-start: #0b1224;
-  --kb-stage-end: #141c33;
-  --kb-border: rgba(148, 163, 184, 0.13);
-  --kb-border-strong: rgba(148, 163, 184, 0.24);
+  --kb-bg: #050a12;
+  --kb-bg-elevated: #08101c;
+  --kb-card: #0c1522;
+  --kb-card-hover: #121e30;
+  --kb-stage-start: #0a1f2e;
+  --kb-stage-end: #171034;
+  --kb-border: rgba(255, 255, 255, 0.08);
+  --kb-border-strong: rgba(255, 255, 255, 0.16);
 
-  /* Text */
-  --kb-text: #f8fafc;
-  --kb-text-secondary: #a8b4c9;
-  --kb-text-muted: #8a97ae;
+  /* Text (AA+/AAA contrast on #0c1522: #fff 18.32:1, #8ea6c0 7.30:1) */
+  --kb-text: #ffffff;
+  --kb-text-secondary: #8ea6c0;
+  --kb-text-muted: #7f98b3;
   --kb-on-accent: #ffffff;
 
-  /* Brand accents & gradient */
-  --kb-accent-blue: #2563eb;
-  --kb-accent-blue-bright: #3b82f6;
-  --kb-accent-violet: #7c3aed;
-  --kb-accent-pink: #ec4899;
-  --kb-accent-gradient: linear-gradient(135deg, #2563eb 0%, #6366f1 48%, #ec4899 100%);
-  --kb-accent-glow: 0 10px 30px -10px rgba(99, 102, 241, 0.55);
+  /* Brand accents & gradient (all 3 stops >= 5.17:1 with white text) */
+  --kb-accent-blue: #2dd4bf;
+  --kb-accent-blue-bright: #38bdf8;
+  --kb-accent-violet: #a78bfa;
+  --kb-accent-pink: #a78bfa;
+  --kb-accent-gradient: linear-gradient(90deg, #0f766e 0%, #2563eb 50%, #6d28d9 100%);
+  --kb-accent-glow: 0 10px 30px -10px rgba(37, 99, 235, 0.48);
 
-  /* Over circle "4" */
-  --kb-four-bg: #2563eb;
-  --kb-four-text: #ffffff;
-  --kb-four-border: transparent;
+  /* Over circle "4" (teal tint, #99f6e4 on #0f2e35 = 11.39:1) */
+  --kb-four-bg: #0f2e35;
+  --kb-four-text: #99f6e4;
+  --kb-four-border: rgba(45, 212, 191, 0.45);
 
-  /* Batting / bowling tints & badges */
-  --kb-bat-tint: rgba(59, 130, 246, 0.14);
-  --kb-bat-border: rgba(96, 165, 250, 0.36);
-  --kb-bat-text: #93c5fd;
-  --kb-bowl-tint: rgba(124, 58, 237, 0.16);
-  --kb-bowl-border: rgba(167, 139, 250, 0.38);
+  /* Batting / bowling tints & badges (#2dd4bf teal batting, #a78bfa violet bowling) */
+  --kb-bat-tint: rgba(45, 212, 191, 0.14);
+  --kb-bat-border: rgba(45, 212, 191, 0.42);
+  --kb-bat-text: #5eead4;
+  --kb-bowl-tint: rgba(167, 139, 250, 0.14);
+  --kb-bowl-border: rgba(167, 139, 250, 0.4);
   --kb-bowl-text: #c4b5fd;
-  --kb-win-bat: #2563eb;
-  --kb-win-bowl: #ec4899;
-  --kb-win-bat-text: #93c5fd;
-  --kb-win-bowl-text: #f9a8d4;
+  --kb-win-bat: #2dd4bf;
+  --kb-win-bowl: #a78bfa;
+  --kb-win-bat-text: #2dd4bf;
+  --kb-win-bowl-text: #a78bfa;
 
   /* Neutral surface helpers */
-  --kb-surface-inset: rgba(7, 10, 18, 0.45);
-  --kb-surface-inset-soft: rgba(7, 10, 18, 0.32);
-  --kb-skeleton: rgba(148, 163, 184, 0.16);
-  --kb-skeleton-strong: rgba(148, 163, 184, 0.22);
-  --kb-badge-on-gradient-bg: rgba(7, 10, 18, 0.35);
-  --kb-scrim: rgba(7, 10, 18, 0.75);
-  --kb-nav-bg: rgba(10, 14, 26, 0.97);
-  --kb-control-bg: rgba(13, 18, 32, 0.92);
-  --kb-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -18px rgba(0, 0, 0, 0.72);
-  --kb-stage-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -24px rgba(15, 23, 42, 0.9);
-  --kb-control-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.8);
+  --kb-surface-inset: rgba(5, 10, 18, 0.5);
+  --kb-surface-inset-soft: rgba(5, 10, 18, 0.34);
+  --kb-skeleton: rgba(142, 166, 192, 0.16);
+  --kb-skeleton-strong: rgba(142, 166, 192, 0.24);
+  --kb-badge-on-gradient-bg: rgba(5, 10, 18, 0.36);
+  --kb-scrim: rgba(5, 10, 18, 0.78);
+  --kb-nav-bg: rgba(8, 16, 28, 0.97);
+  --kb-control-bg: rgba(12, 21, 34, 0.94);
+  --kb-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -18px rgba(0, 0, 0, 0.78);
+  --kb-stage-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -24px rgba(5, 10, 18, 0.92);
+  --kb-control-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.82);
   --kb-nav-shadow: 0 -10px 28px -18px rgba(0, 0, 0, 0.85);
   --kb-flag-ring: rgba(255, 255, 255, 0.18);
-  --kb-scrollbar-thumb: rgba(148, 163, 184, 0.26);
-  --kb-scrollbar-thumb-hover: rgba(148, 163, 184, 0.4);
-  --kb-grid-line: rgba(148, 163, 184, 0.16);
-  --kb-axis-text: rgba(148, 163, 184, 0.85);
-  --kb-target-line: rgba(248, 250, 252, 0.45);
-  --kb-spinner-track: rgba(248, 250, 252, 0.3);
-  --kb-stage-bg: radial-gradient(circle at 12% 10%, rgba(37, 99, 235, 0.26), transparent 46%), radial-gradient(circle at 90% 18%, rgba(236, 72, 153, 0.18), transparent 48%), linear-gradient(160deg, var(--kb-stage-start) 0%, var(--kb-stage-end) 100%);
-  --kb-summary-bg: radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.16), transparent 55%), var(--kb-card);
-  --kb-login-bg: radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.2), transparent 45%), radial-gradient(circle at 86% 12%, rgba(236, 72, 153, 0.14), transparent 42%), var(--kb-bg);
+  --kb-scrollbar-thumb: rgba(142, 166, 192, 0.28);
+  --kb-scrollbar-thumb-hover: rgba(142, 166, 192, 0.44);
+  --kb-grid-line: rgba(142, 166, 192, 0.16);
+  --kb-axis-text: #8ea6c0;
+  --kb-target-line: rgba(255, 255, 255, 0.45);
+  --kb-spinner-track: rgba(255, 255, 255, 0.3);
+  --kb-stage-bg: linear-gradient(135deg, var(--kb-stage-start) 0%, var(--kb-stage-end) 100%);
+  --kb-summary-bg: radial-gradient(circle at 10% 0%, rgba(15, 118, 110, 0.2), transparent 55%), var(--kb-card);
+  --kb-login-bg: radial-gradient(circle at 18% 0%, rgba(15, 118, 110, 0.22), transparent 45%), radial-gradient(circle at 86% 12%, rgba(109, 40, 217, 0.18), transparent 42%), var(--kb-bg);
   --kb-status-ok: #22c55e;
   --kb-status-warn: #f59e0b;
   --kb-fire-tint: rgba(245, 158, 11, 0.16);
   --kb-fire-border: rgba(245, 158, 11, 0.48);
   --kb-fire-bubble: rgba(234, 88, 12, 0.92);
-  --kb-mic-ring: rgba(99, 102, 241, 0.55);
-  --kb-mic-ring-fade: rgba(99, 102, 241, 0);
+  --kb-mic-ring: rgba(56, 189, 248, 0.55);
+  --kb-mic-ring-fade: rgba(56, 189, 248, 0);
 
   /* Focus & feedback */
-  --kb-focus: #60a5fa;
+  --kb-focus: #38bdf8;
   --kb-notice-bg: rgba(245, 158, 11, 0.12);
   --kb-notice-border: rgba(245, 158, 11, 0.42);
   --kb-notice-text: #fcd34d;
