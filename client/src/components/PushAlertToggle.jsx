@@ -192,7 +192,11 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
         className="kb-focusable kb-icon-btn px-2 text-xs font-semibold"
         style={{
           backgroundImage: subscribed ? 'var(--kb-accent-gradient)' : 'none',
-          color: permission === 'denied' ? 'var(--kb-text-muted)' : 'var(--kb-text)',
+          color: subscribed
+            ? 'var(--kb-on-accent)'
+            : permission === 'denied'
+              ? 'var(--kb-text-muted)'
+              : 'var(--kb-text)',
           cursor: busy ? 'wait' : 'pointer',
         }}
         title={hint || (iosNeedsInstall ? 'Add to Home Screen for iOS alerts' : 'Wicket & milestone alerts')}

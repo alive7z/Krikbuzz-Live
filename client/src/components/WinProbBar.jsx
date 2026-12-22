@@ -1,6 +1,6 @@
 import TeamFlag from './TeamFlag.jsx';
 
-export default function WinProbBar({ winProbability }) {
+export default function WinProbBar({ winProbability, innings = 1 }) {
   if (
     !winProbability ||
     typeof winProbability.homePct !== 'number' ||
@@ -10,6 +10,11 @@ export default function WinProbBar({ winProbability }) {
   }
 
   const { homeTeam, awayTeam, homePct, awayPct, label, isFinal } = winProbability;
+  const homeBatting = innings !== 2;
+  const homeBarColor = homeBatting ? 'var(--kb-win-bat)' : 'var(--kb-win-bowl)';
+  const awayBarColor = homeBatting ? 'var(--kb-win-bowl)' : 'var(--kb-win-bat)';
+  const homeTextColor = homeBatting ? 'var(--kb-win-bat-text)' : 'var(--kb-win-bowl-text)';
+  const awayTextColor = homeBatting ? 'var(--kb-win-bowl-text)' : 'var(--kb-win-bat-text)';
 
   return (
     <section
@@ -21,9 +26,14 @@ export default function WinProbBar({ winProbability }) {
           className="inline-flex items-center gap-1.5 min-w-0 truncate"
           style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
         >
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: homeBarColor }}
+            aria-hidden="true"
+          />
           <TeamFlag team={homeTeam} size="xs" />
           <span className="truncate">{homeTeam}</span>
-          <span style={{ color: '#93c5fd' }}>{homePct}%</span>
+          <span style={{ color: homeTextColor }}>{homePct}%</span>
         </span>
 
         <span
@@ -37,29 +47,36 @@ export default function WinProbBar({ winProbability }) {
           className="inline-flex items-center gap-1.5 min-w-0 truncate"
           style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
         >
-          <span style={{ color: '#f9a8d4' }}>{awayPct}%</span>
+          <span style={{ color: awayTextColor }}>{awayPct}%</span>
           <TeamFlag team={awayTeam} size="xs" />
           <span className="truncate">{awayTeam}</span>
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: awayBarColor }}
+            aria-hidden="true"
+          />
         </span>
       </div>
 
       <div
         className="w-full h-2.5 rounded-full overflow-hidden flex"
-        style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+        style={{ backgroundColor: 'var(--kb-skeleton)' }}
         role="img"
         aria-label={`${homeTeam} ${homePct}% versus ${awayTeam} ${awayPct}%`}
       >
         <div
           style={{
             width: `${homePct}%`,
-            backgroundColor: 'var(--kb-accent-blue)',
+            backgroundColor: homeBarColor,
             transition: 'width var(--kb-transition-base)',
           }}
         />
         <div
           style={{
             width: `${awayPct}%`,
-            backgroundColor: 'var(--kb-accent-pink)',
+            backgroundColor: awayBarColor,
+            borderLeft:
+              homePct > 0 && awayPct > 0 ? '2px solid var(--kb-card)' : 'none',
             transition: 'width var(--kb-transition-base)',
           }}
         />

@@ -15,7 +15,7 @@ function getBallCircleStyle(ball) {
       label: 'W',
       style: {
         backgroundColor: 'var(--kb-wicket-red)',
-        color: 'var(--kb-text)',
+        color: 'var(--kb-on-accent)',
         border: '1px solid transparent',
       },
     };
@@ -72,7 +72,7 @@ function getBallCircleStyle(ball) {
       label: '6',
       style: {
         backgroundImage: 'var(--kb-accent-gradient)',
-        color: 'var(--kb-text)',
+        color: 'var(--kb-on-accent)',
         border: '1px solid transparent',
       },
     };
@@ -82,9 +82,9 @@ function getBallCircleStyle(ball) {
     return {
       label: '4',
       style: {
-        backgroundColor: 'var(--kb-accent-blue)',
-        color: 'var(--kb-text)',
-        border: '1px solid transparent',
+        backgroundColor: 'var(--kb-four-bg)',
+        color: 'var(--kb-four-text)',
+        border: '1px solid var(--kb-four-border)',
       },
     };
   }
@@ -121,32 +121,32 @@ export function ScoreboardSkeleton() {
       <div className="flex items-center justify-between gap-[var(--kb-space-3)]">
         <div
           className="h-6 w-20 rounded-full"
-          style={{ backgroundColor: 'rgba(148, 163, 184, 0.18)' }}
+          style={{ backgroundColor: 'var(--kb-skeleton)' }}
         />
         <div
           className="h-5 w-24 rounded-full"
-          style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+          style={{ backgroundColor: 'var(--kb-skeleton)' }}
         />
       </div>
       <div className="mt-[var(--kb-space-5)] flex flex-col md:flex-row md:items-end justify-between gap-[var(--kb-space-4)]">
         <div className="space-y-[var(--kb-space-3)]">
           <div
             className="h-4 w-44 rounded"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.16)' }}
+            style={{ backgroundColor: 'var(--kb-skeleton)' }}
           />
           <div
             className="h-12 w-36 rounded-lg"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.22)' }}
+            style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
           />
         </div>
         <div className="grid grid-cols-2 gap-[var(--kb-space-3)] w-full md:w-56">
           <div
             className="h-16 rounded-xl"
-            style={{ backgroundColor: 'rgba(7, 10, 18, 0.45)' }}
+            style={{ backgroundColor: 'var(--kb-surface-inset)' }}
           />
           <div
             className="h-16 rounded-xl"
-            style={{ backgroundColor: 'rgba(7, 10, 18, 0.45)' }}
+            style={{ backgroundColor: 'var(--kb-surface-inset)' }}
           />
         </div>
       </div>
@@ -155,7 +155,7 @@ export function ScoreboardSkeleton() {
           <div
             key={i}
             className="h-8 w-8 rounded-full"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+            style={{ backgroundColor: 'var(--kb-skeleton)' }}
           />
         ))}
       </div>
@@ -170,6 +170,7 @@ export default function Scoreboard({
   currentOverBalls = [],
   scorecard = null,
   offlineSnapshotMeta = null,
+  onBackToDemo = null,
 }) {
   if (loading && !match) {
     return <ScoreboardSkeleton />;
@@ -196,15 +197,15 @@ export default function Scoreboard({
   const bowlingTeam =
     battingSide === 'away' ? home : battingSide === 'home' ? away : null;
   const battingAccent =
-    battingSide === 'away' ? 'var(--kb-accent-pink)' : 'var(--kb-focus)';
+    battingSide === 'away' ? 'var(--kb-accent-violet)' : 'var(--kb-accent-blue)';
   const battingTint =
-    battingSide === 'away' ? 'rgba(236, 72, 153, 0.12)' : 'rgba(59, 130, 246, 0.12)';
+    battingSide === 'away' ? 'var(--kb-bowl-tint)' : 'var(--kb-bat-tint)';
   const battingBorder =
-    battingSide === 'away' ? 'rgba(236, 72, 153, 0.34)' : 'rgba(96, 165, 250, 0.34)';
+    battingSide === 'away' ? 'var(--kb-bowl-border)' : 'var(--kb-bat-border)';
   const battingText =
-    battingSide === 'away' ? '#f9a8d4' : '#93c5fd';
+    battingSide === 'away' ? 'var(--kb-bowl-text)' : 'var(--kb-bat-text)';
   const bowlingAccent =
-    battingSide === 'away' ? 'var(--kb-focus)' : 'var(--kb-accent-pink)';
+    battingSide === 'away' ? 'var(--kb-accent-blue)' : 'var(--kb-accent-violet)';
   const realBatters = (scorecard?.batters || []).filter(
     (b) => b && b.name && b.name !== '—'
   );
@@ -227,6 +228,45 @@ export default function Scoreboard({
       className="kb-stage p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)]"
       aria-label="Match score stage"
     >
+      {isRealData && typeof onBackToDemo === 'function' && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)] pb-[var(--kb-space-3)] mb-[var(--kb-space-3)] border-b"
+          style={{ borderColor: 'var(--kb-border)' }}
+        >
+          <button
+            type="button"
+            onClick={onBackToDemo}
+            className="kb-btn-secondary kb-focusable"
+            style={{
+              minHeight: '2.5rem',
+              padding: '0.35rem 0.9rem',
+              fontSize: '0.8125rem',
+            }}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            Back to Demo Match
+          </button>
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--kb-text-muted)' }}
+          >
+            Real Match (Read-only)
+          </span>
+        </div>
+      )}
+
       {/* Top status row */}
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
         <div className="flex items-center gap-[var(--kb-space-2)]">
@@ -242,7 +282,7 @@ export default function Scoreboard({
               {offlineSnapshotMeta.isSimulated ? 'DEMO SNAPSHOT' : 'SAVED REAL SCORE'}
             </span>
           ) : matchEnded ? (
-            <span className="kb-status-pill">FINAL</span>
+            <span className="kb-status-pill">FINISHED</span>
           ) : matchUpcoming ? (
             <span className="kb-status-pill">UPCOMING</span>
           ) : matchLive && !isRealData ? (
@@ -250,7 +290,7 @@ export default function Scoreboard({
               <span className="kb-live-badge">
                 <span
                   className="inline-block w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--kb-text)' }}
+                  style={{ backgroundColor: 'var(--kb-on-accent)' }}
                   aria-hidden="true"
                 />
                 DEMO LIVE
@@ -261,7 +301,7 @@ export default function Scoreboard({
             <span className="kb-live-badge">
               <span
                 className="inline-block w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--kb-text)' }}
+                style={{ backgroundColor: 'var(--kb-on-accent)' }}
                 aria-hidden="true"
               />
               LIVE
@@ -306,9 +346,9 @@ export default function Scoreboard({
                 <span
                   className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
                   style={{
-                    backgroundColor: 'rgba(59, 130, 246, 0.18)',
-                    border: '1px solid rgba(96, 165, 250, 0.4)',
-                    color: '#93c5fd',
+                    backgroundColor: 'var(--kb-bat-tint)',
+                    border: '1px solid var(--kb-bat-border)',
+                    color: 'var(--kb-bat-text)',
                   }}
                 >
                   BAT
@@ -323,9 +363,9 @@ export default function Scoreboard({
                 <span
                   className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
                   style={{
-                    backgroundColor: 'rgba(236, 72, 153, 0.18)',
-                    border: '1px solid rgba(236, 72, 153, 0.4)',
-                    color: '#f9a8d4',
+                    backgroundColor: 'var(--kb-bowl-tint)',
+                    border: '1px solid var(--kb-bowl-border)',
+                    color: 'var(--kb-bowl-text)',
                   }}
                 >
                   BAT
@@ -415,7 +455,7 @@ export default function Scoreboard({
           <div
             className="px-[var(--kb-space-3)] py-[var(--kb-space-2)] sm:p-[var(--kb-space-3)]"
             style={{
-              backgroundColor: 'rgba(7, 10, 18, 0.45)',
+              backgroundColor: 'var(--kb-surface-inset)',
               border: '1px solid var(--kb-border)',
               borderRadius: 'var(--kb-radius-lg)',
             }}
@@ -441,7 +481,7 @@ export default function Scoreboard({
           <div
             className="px-[var(--kb-space-3)] py-[var(--kb-space-2)] sm:p-[var(--kb-space-3)]"
             style={{
-              backgroundColor: 'rgba(7, 10, 18, 0.45)',
+              backgroundColor: 'var(--kb-surface-inset)',
               border: '1px solid var(--kb-border)',
               borderRadius: 'var(--kb-radius-lg)',
             }}
@@ -652,7 +692,7 @@ export default function Scoreboard({
                   width: '2rem',
                   height: '2rem',
                   border: '1px dashed var(--kb-border-strong)',
-                  backgroundColor: 'rgba(7, 10, 18, 0.28)',
+                  backgroundColor: 'var(--kb-surface-inset-soft)',
                 }}
                 aria-hidden="true"
               />

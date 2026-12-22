@@ -35,7 +35,7 @@ function ProgressRow({ label, used, limit }) {
       </div>
       <div
         className="w-full h-1.5 rounded-full overflow-hidden"
-        style={{ backgroundColor: 'rgba(148, 163, 184, 0.16)' }}
+        style={{ backgroundColor: 'var(--kb-skeleton)' }}
       >
         <div
           className="h-full rounded-full"
@@ -130,10 +130,10 @@ export default function TelemetryDrawer({
 
   const dotColor =
     socketStatus === 'live'
-      ? '#22c55e'
+      ? 'var(--kb-status-ok)'
       : socketStatus === 'reconnecting'
-        ? '#f59e0b'
-        : '#94a3b8';
+        ? 'var(--kb-status-warn)'
+        : 'var(--kb-text-secondary)';
 
   const features = data?.ai?.budgets?.features ?? {};
   const quota = data?.cricketData;
@@ -160,7 +160,7 @@ export default function TelemetryDrawer({
         <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Live system telemetry">
           <div
             className="absolute inset-0"
-            style={{ backgroundColor: 'rgba(7, 10, 18, 0.72)' }}
+            style={{ backgroundColor: 'var(--kb-scrim)' }}
             onClick={() => setOpen(false)}
           />
 
