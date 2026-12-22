@@ -13,6 +13,35 @@ const FORWARDED_EVENTS = new Set([
 ]);
 const RECONNECT_BANNER_DELAY_MS = 1200;
 
+function normalizeSocketMessage(message) {
+  if (!message || message.type !== 'ball') return message;
+  const runsBat = Number(message.runsBat ?? message.batRuns ?? 0);
+  const extras = Number(message.extras ?? message.extraRuns ?? 0);
+  const wicket =
+    typeof message.wicket === 'boolean'
+      ? message.wicket
+        ? {
+            kind: message.wicketKind ?? 'wicket',
+            playerOut: message.dismissed ?? message.batter ?? null,
+            fielder: message.fielder ?? null,
+          }
+        : null
+      : message.wicket ?? null;
+
+  return {
+    ...message,
+    ball: message.ball ?? message.ballInOver,
+    runs: message.runs ?? runsBat + extras,
+    batRuns: message.batRuns ?? runsBat,
+    extraRuns: message.extraRuns ?? extras,
+    wicket,
+    ts:
+      message.ts ??
+      message.sentAt ??
+      (typeof message.createdAt === 'string' ? Date.parse(message.createdAt) : undefined),
+  };
+}
+
 export function useMatchSocket({
   matchId,
   initialLastSeq,
@@ -157,7 +186,7 @@ export function useMatchSocket({
         if (cancelled || activeSocket !== ws) return;
         let msg;
         try {
-          msg = JSON.parse(event.data);
+          msg = normalizeSocketMessage(JSON.parse(event.data));
         } catch {
           return;
         }
