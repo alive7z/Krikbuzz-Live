@@ -1,10 +1,22 @@
 import { WebSocketServer } from 'ws';
 import { Ball, toPublicBallMessage } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
+import { REACTION_KEYS } from './reactions.js';
 
 const REPLAY_BATCH_SIZE = 200;
 const MAX_BUFFERED_BYTES = 1_000_000;
+const MAX_WS_REACTION_BYTES = 200;
+const MAX_WS_REACTIONS_PER_SEC = 5;
+const WS_REACTION_WINDOW_MS = 1_000;
+const REACTION_KEY_SET = new Set(REACTION_KEYS);
 const STRICT_NON_NEG_INT = /^\d+$/;
+
+function getMessageByteLength(data) {
+  if (Buffer.isBuffer(data)) return data.length;
+  if (Array.isArray(data)) return data.reduce((sum, chunk) => sum + chunk.length, 0);
+  if (data instanceof ArrayBuffer) return data.byteLength;
+  return Buffer.byteLength(String(data));
+}
 
 function parseSinceParam(searchParams) {
   if (!searchParams.has('since') || searchParams.get('since') === '') {
@@ -24,7 +36,13 @@ function parseSinceParam(searchParams) {
   return { ok: true, value: parsed };
 }
 
-export function createWsHub({ server, path = '/ws', heartbeatMs = 30_000 } = {}) {
+export function createWsHub({
+  server,
+  path = '/ws',
+  heartbeatMs = 30_000,
+  onReaction = null,
+  clockFn = Date.now,
+} = {}) {
   const wss = new WebSocketServer({ server, path });
   const rooms = new Map(); // matchId -> Set<WebSocket>
 
@@ -52,6 +70,36 @@ export function createWsHub({ server, path = '/ws', heartbeatMs = 30_000 } = {})
     ws.isAlive = true;
     ws.on('pong', () => {
       ws.isAlive = true;
+    });
+    ws._reactionTimestamps = [];
+    ws.on('message', (data, isBinary) => {
+      if (isBinary || !joinedMatchId || !onReaction) return;
+      if (getMessageByteLength(data) > MAX_WS_REACTION_BYTES) return;
+
+      const now = clockFn();
+      const recent = ws._reactionTimestamps.filter((ts) => now - ts < WS_REACTION_WINDOW_MS);
+      if (recent.length >= MAX_WS_REACTIONS_PER_SEC) {
+        ws._reactionTimestamps = recent;
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(data.toString('utf8'));
+      } catch {
+        return;
+      }
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      if (typeof parsed.type !== 'string' || !REACTION_KEY_SET.has(parsed.type)) return;
+
+      recent.push(now);
+      ws._reactionTimestamps = recent;
+      try {
+        onReaction(joinedMatchId, parsed.type);
+      } catch {
+        // Ignore invalid reaction handler errors so sockets stay healthy.
+      }
     });
 
     try {
