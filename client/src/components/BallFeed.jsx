@@ -30,7 +30,7 @@ function getBadgeMeta(ball) {
       label: 'W',
       style: {
         backgroundColor: 'var(--kb-wicket-red)',
-        color: 'var(--kb-text)',
+        color: 'var(--kb-on-accent)',
       },
     };
   }
@@ -80,7 +80,7 @@ function getBadgeMeta(ball) {
       label: '6',
       style: {
         backgroundImage: 'var(--kb-accent-gradient)',
-        color: 'var(--kb-text)',
+        color: 'var(--kb-on-accent)',
       },
     };
   }
@@ -89,8 +89,9 @@ function getBadgeMeta(ball) {
     return {
       label: '4',
       style: {
-        backgroundColor: 'var(--kb-accent-blue)',
-        color: 'var(--kb-text)',
+        backgroundColor: 'var(--kb-four-bg)',
+        color: 'var(--kb-four-text)',
+        border: '1px solid var(--kb-four-border)',
       },
     };
   }
@@ -166,20 +167,20 @@ export default function BallFeed({
           >
             <div
               className="w-10 h-4 mt-2 rounded shrink-0"
-              style={{ backgroundColor: 'rgba(148, 163, 184, 0.16)' }}
+              style={{ backgroundColor: 'var(--kb-skeleton)' }}
             />
             <div
               className="w-9 h-9 rounded-lg shrink-0"
-              style={{ backgroundColor: 'rgba(148, 163, 184, 0.2)' }}
+              style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
             />
             <div className="flex-1 space-y-2">
               <div
                 className="h-3.5 w-36 rounded"
-                style={{ backgroundColor: 'rgba(148, 163, 184, 0.18)' }}
+                style={{ backgroundColor: 'var(--kb-skeleton)' }}
               />
               <div
                 className="h-4 w-full rounded"
-                style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+                style={{ backgroundColor: 'var(--kb-skeleton)' }}
               />
             </div>
           </div>
@@ -277,7 +278,7 @@ export default function BallFeed({
                     cursor: 'pointer',
                     backgroundImage: active ? 'var(--kb-accent-gradient)' : 'none',
                     backgroundColor: 'transparent',
-                    color: active ? 'var(--kb-text)' : 'var(--kb-text-secondary)',
+                    color: active ? 'var(--kb-on-accent)' : 'var(--kb-text-secondary)',
                     transition: 'all var(--kb-transition-fast)',
                   }}
                 >
@@ -320,7 +321,7 @@ export default function BallFeed({
                     : '1px solid var(--kb-border-strong)',
                   backgroundImage: isActive ? 'var(--kb-accent-gradient)' : 'none',
                   backgroundColor: isActive ? 'transparent' : 'var(--kb-card)',
-                  color: 'var(--kb-text)',
+                  color: isActive ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                   cursor: 'pointer',
                   transition: 'all var(--kb-transition-fast)',
                 }}
@@ -337,9 +338,9 @@ export default function BallFeed({
                   className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-bold"
                   style={{
                     backgroundColor: isActive
-                      ? 'rgba(7, 10, 18, 0.35)'
-                      : 'rgba(148, 163, 184, 0.16)',
-                    color: 'var(--kb-text)',
+                      ? 'var(--kb-badge-on-gradient-bg)'
+                      : 'var(--kb-skeleton)',
+                    color: isActive ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
@@ -381,7 +382,7 @@ export default function BallFeed({
           <header
             className="flex items-center justify-between gap-[var(--kb-space-2)] px-[var(--kb-space-4)] py-[var(--kb-space-3)] border-b"
             style={{
-              backgroundColor: 'rgba(7, 10, 18, 0.35)',
+              backgroundColor: 'var(--kb-surface-inset-soft)',
               borderColor: 'var(--kb-border)',
             }}
           >
