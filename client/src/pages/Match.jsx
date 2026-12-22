@@ -267,9 +267,9 @@ export default function Match({
       if (latestBall && latestBall.seq > lastSpokenSeqRef.current) {
         const lang = readStoredCommentaryLang();
         const line = getBallCommentaryText(latestBall, lang);
-        if (line) {
+        if (line && token) {
           lastSpokenSeqRef.current = latestBall.seq;
-          speakCommentaryLine(line, { lang });
+          speakCommentaryLine(line, { lang, token });
         }
       }
     } else {
@@ -698,9 +698,9 @@ export default function Match({
           ) {
             const lang = readStoredCommentaryLang();
             const line = getBallCommentaryText(msg, lang);
-            if (line) {
+            if (line && token) {
               lastSpokenSeqRef.current = msg.seq;
-              speakCommentaryLine(line, { lang });
+              speakCommentaryLine(line, { lang, token });
             }
           }
           setMatch((prev) =>
@@ -1158,7 +1158,7 @@ export default function Match({
               matchKey={displayedExternalId || activeMatchId || 'demo'}
               loading={loadingMatch || (!isRealData && socketStatus === 'connecting' && balls.length === 0)}
               onSpeakLatest={
-                voiceSupported
+                voiceSupported && token
                   ? (activeLang) => {
                       const latestBall = !isRealData && balls.length > 0 ? balls[0] : null;
                       const text = latestBall
@@ -1174,7 +1174,7 @@ export default function Match({
                             latestBall.seq
                           );
                         }
-                        speakCommentaryLine(text, { lang: activeLang });
+                        speakCommentaryLine(text, { lang: activeLang, token });
                       }
                     }
                   : null
@@ -1244,6 +1244,18 @@ export default function Match({
               >
                 Krikbuzz Live
               </span>
+              {displayedMatch?.source !== 'cricketdata' && (
+                <span
+                  className="inline-flex items-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap"
+                  style={{
+                    border: '1px solid var(--kb-border-strong)',
+                    backgroundColor: 'var(--kb-bg-elevated)',
+                    color: 'var(--kb-text-secondary)',
+                  }}
+                >
+                  Simulated demo
+                </span>
+              )}
             </span>
 
             {compactHeaderVisible && (
