@@ -323,7 +323,7 @@ export default function Ask({
             : '1px solid var(--kb-border-strong)',
           backgroundImage: isListening ? 'var(--kb-accent-gradient)' : 'none',
           backgroundColor: isListening ? 'transparent' : 'var(--kb-bg-elevated)',
-          color: 'var(--kb-text)',
+          color: isListening ? 'var(--kb-on-accent)' : 'var(--kb-text)',
           cursor: asking && !isListening ? 'not-allowed' : 'pointer',
           opacity: asking && !isListening ? 0.5 : 1,
           transition: 'all var(--kb-transition-fast)',
@@ -445,11 +445,11 @@ export default function Ask({
           >
             <div
               className="h-3.5 w-32 rounded"
-              style={{ backgroundColor: 'rgba(148, 163, 184, 0.2)' }}
+              style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
             />
             <div
               className="h-4 w-4/5 rounded"
-              style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+              style={{ backgroundColor: 'var(--kb-skeleton)' }}
             />
           </div>
         )}
