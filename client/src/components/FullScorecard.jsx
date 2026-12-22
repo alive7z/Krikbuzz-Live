@@ -6,12 +6,12 @@ function ScorecardSkeleton() {
       <div className="h-10 w-52 kb-surface-card" />
       <div className="kb-surface-card p-[var(--kb-space-4)] space-y-3">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-5 w-full rounded" style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }} />
+          <div key={i} className="h-5 w-full rounded" style={{ backgroundColor: 'var(--kb-skeleton)' }} />
         ))}
       </div>
       <div className="kb-surface-card p-[var(--kb-space-4)] space-y-3">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-5 w-full rounded" style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }} />
+          <div key={i} className="h-5 w-full rounded" style={{ backgroundColor: 'var(--kb-skeleton)' }} />
         ))}
       </div>
     </div>
@@ -160,7 +160,7 @@ export default function FullScorecard({
                 className="border-b text-[11px] uppercase tracking-wider"
                 style={{
                   borderColor: 'var(--kb-border)',
-                  backgroundColor: 'rgba(7, 10, 18, 0.35)',
+                  backgroundColor: 'var(--kb-surface-inset-soft)',
                   color: 'var(--kb-text-muted)',
                 }}
               >
@@ -177,10 +177,10 @@ export default function FullScorecard({
             <tbody className="divide-y" style={{ borderColor: 'var(--kb-border)' }}>
               {batting.map((b) => {
                 const isInn2 = selectedInnings === 2;
-                const accent = isInn2 ? 'var(--kb-accent-pink)' : 'var(--kb-focus)';
-                const tint = isInn2 ? 'rgba(236, 72, 153, 0.12)' : 'rgba(59, 130, 246, 0.12)';
-                const badgeBorder = isInn2 ? 'rgba(236, 72, 153, 0.34)' : 'rgba(96, 165, 250, 0.34)';
-                const badgeText = isInn2 ? '#f9a8d4' : '#93c5fd';
+                const accent = isInn2 ? 'var(--kb-accent-violet)' : 'var(--kb-accent-blue)';
+                const tint = isInn2 ? 'var(--kb-bowl-tint)' : 'var(--kb-bat-tint)';
+                const badgeBorder = isInn2 ? 'var(--kb-bowl-border)' : 'var(--kb-bat-border)';
+                const badgeText = isInn2 ? 'var(--kb-bowl-text)' : 'var(--kb-bat-text)';
                 return (
                 <tr
                   key={b.name}
@@ -288,13 +288,13 @@ export default function FullScorecard({
                 key={`${item.wicketNumber}-${item.playerOut}`}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
                 style={{
-                  backgroundColor: 'rgba(239, 68, 68, 0.14)',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  backgroundColor: 'var(--kb-wicket-tint)',
+                  border: '1px solid var(--kb-wicket-border)',
                   color: 'var(--kb-text)',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                <strong style={{ color: '#fca5a5' }}>{item.wicketNumber}-{item.teamRuns}</strong>
+                <strong style={{ color: 'var(--kb-wicket-text-soft)' }}>{item.wicketNumber}-{item.teamRuns}</strong>
                 <span>{item.playerOut}</span>
                 <span style={{ color: 'var(--kb-text-secondary)' }}>({item.overLabel})</span>
               </span>
@@ -312,7 +312,7 @@ export default function FullScorecard({
                 className="border-b text-[11px] uppercase tracking-wider"
                 style={{
                   borderColor: 'var(--kb-border)',
-                  backgroundColor: 'rgba(7, 10, 18, 0.35)',
+                  backgroundColor: 'var(--kb-surface-inset-soft)',
                   color: 'var(--kb-text-muted)',
                 }}
               >
