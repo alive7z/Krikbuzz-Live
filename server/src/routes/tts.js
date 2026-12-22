@@ -13,7 +13,7 @@ const DEFAULT_TTS_VOICE = 'Aoede';
 const DEFAULT_TTS_BUDGET = 300;
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_CACHE_ENTRIES = 60;
-const TTS_RATE_LIMIT_MAX = 20;
+const TTS_RATE_LIMIT_MAX = 5;
 const TTS_RATE_LIMIT_WINDOW_MS = 60_000;
 
 const ttsSchema = z.object({
@@ -71,6 +71,7 @@ export function createTtsRouter({
   fetchImpl = globalThis.fetch,
   clockFn = Date.now,
   ttsRateLimitStore,
+  requireAuth = null,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
   const router = Router();
@@ -103,9 +104,11 @@ export function createTtsRouter({
     store,
     limit: TTS_RATE_LIMIT_MAX,
     windowMs: TTS_RATE_LIMIT_WINDOW_MS,
-    keyFn: (req) => `tts:${req.ip || 'anon'}`,
+    keyFn: (req) => `tts:${req.user?.id || req.ip || 'anon'}`,
     message: 'Too many voice requests. Please slow down.',
   });
+
+  const authGuards = requireAuth ? [requireAuth] : [];
 
   router.get('/status', (req, res) => {
     syncDay();
@@ -116,7 +119,7 @@ export function createTtsRouter({
     });
   });
 
-  router.post('/', limiter, async (req, res) => {
+  router.post('/', ...authGuards, limiter, async (req, res) => {
     const parsed = ttsSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message || 'Invalid TTS input';
