@@ -1,37 +1,4 @@
 :root {
-  /* Core surfaces (near-black navy + slightly lighter cards) */
-  --kb-bg: #070a12;
-  --kb-bg-elevated: #0d1220;
-  --kb-card: #12192b;
-  --kb-card-hover: #172038;
-  --kb-stage-start: #0b1224;
-  --kb-stage-end: #141c33;
-  --kb-border: rgba(148, 163, 184, 0.13);
-  --kb-border-strong: rgba(148, 163, 184, 0.24);
-
-  /* Text (AA+ contrast on navy cards) */
-  --kb-text: #f8fafc;
-  --kb-text-secondary: #a8b4c9;
-  --kb-text-muted: #8a97ae;
-
-  /* Brand accent gradient (blue to pink) */
-  --kb-accent-blue: #2563eb;
-  --kb-accent-blue-bright: #3b82f6;
-  --kb-accent-pink: #ec4899;
-  --kb-accent-gradient: linear-gradient(135deg, #2563eb 0%, #6366f1 48%, #ec4899 100%);
-  --kb-accent-glow: 0 10px 30px -10px rgba(99, 102, 241, 0.55);
-
-  /* Focus & feedback (amber for non-wicket notices so red stays exclusive) */
-  --kb-focus: #60a5fa;
-  --kb-notice-bg: rgba(245, 158, 11, 0.12);
-  --kb-notice-border: rgba(245, 158, 11, 0.42);
-  --kb-notice-text: #fcd34d;
-
-  /* Reserved strictly for LIVE badge and wickets */
-  --kb-live-red: #ef4444;
-  --kb-live-red-dark: #dc2626;
-  --kb-wicket-red: #ef4444;
-
   /* Typography */
   --kb-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --kb-score-size: clamp(2.75rem, 11vw, 4.5rem);
@@ -62,6 +29,191 @@
   /* Transitions */
   --kb-transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --kb-transition-base: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Daylight (light theme) */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core surfaces */
+  --kb-bg: #f5f7fb;
+  --kb-bg-elevated: #f8fafc;
+  --kb-card: #ffffff;
+  --kb-card-hover: #eef2ff;
+  --kb-stage-start: #ffffff;
+  --kb-stage-end: #eef2ff;
+  --kb-border: #e3e8f0;
+  --kb-border-strong: #cbd5e1;
+
+  /* Text (AA+ contrast on #ffffff / #f5f7fb / #eef2ff) */
+  --kb-text: #0b1220;
+  --kb-text-secondary: #5b6577;
+  --kb-text-muted: #5b6577;
+  --kb-on-accent: #ffffff;
+
+  /* Brand accents & gradient (#2563eb 5.17:1, #7c3aed 5.70:1 with white text) */
+  --kb-accent-blue: #2563eb;
+  --kb-accent-blue-bright: #2563eb;
+  --kb-accent-violet: #7c3aed;
+  --kb-accent-pink: #7c3aed;
+  --kb-accent-gradient: linear-gradient(90deg, #2563eb 0%, #7c3aed 100%);
+  --kb-accent-glow: 0 6px 18px -10px rgba(37, 99, 235, 0.35);
+
+  /* Over circle "4" (blue tint, #1d4ed8 on #dbeafe = 5.49:1) */
+  --kb-four-bg: #dbeafe;
+  --kb-four-text: #1d4ed8;
+  --kb-four-border: #93c5fd;
+
+  /* Batting / bowling tints & badges */
+  --kb-bat-tint: rgba(37, 99, 235, 0.1);
+  --kb-bat-border: rgba(37, 99, 235, 0.35);
+  --kb-bat-text: #1d4ed8;
+  --kb-bowl-tint: rgba(124, 58, 237, 0.1);
+  --kb-bowl-border: rgba(124, 58, 237, 0.32);
+  --kb-bowl-text: #6d28d9;
+  --kb-win-bat: #2563eb;
+  --kb-win-bowl: #db2777;
+  --kb-win-bat-text: #1d4ed8;
+  --kb-win-bowl-text: #be185d;
+
+  /* Neutral surface helpers */
+  --kb-surface-inset: #f1f5f9;
+  --kb-surface-inset-soft: #f8fafc;
+  --kb-skeleton: rgba(100, 116, 139, 0.14);
+  --kb-skeleton-strong: rgba(100, 116, 139, 0.22);
+  --kb-badge-on-gradient-bg: rgba(255, 255, 255, 0.22);
+  --kb-scrim: rgba(15, 23, 42, 0.45);
+  --kb-nav-bg: rgba(255, 255, 255, 0.96);
+  --kb-control-bg: rgba(255, 255, 255, 0.94);
+  --kb-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -16px rgba(15, 23, 42, 0.12);
+  --kb-stage-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 12px 30px -20px rgba(37, 99, 235, 0.16);
+  --kb-control-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.18);
+  --kb-nav-shadow: 0 -6px 20px -14px rgba(15, 23, 42, 0.18);
+  --kb-flag-ring: rgba(15, 23, 42, 0.15);
+  --kb-scrollbar-thumb: rgba(100, 116, 139, 0.32);
+  --kb-scrollbar-thumb-hover: rgba(100, 116, 139, 0.5);
+  --kb-grid-line: rgba(100, 116, 139, 0.2);
+  --kb-axis-text: #5b6577;
+  --kb-target-line: rgba(11, 18, 32, 0.4);
+  --kb-spinner-track: rgba(255, 255, 255, 0.35);
+  --kb-stage-bg: linear-gradient(135deg, var(--kb-stage-start) 0%, var(--kb-stage-end) 100%);
+  --kb-summary-bg: radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.07), transparent 55%), var(--kb-card);
+  --kb-login-bg: radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.08), transparent 45%), radial-gradient(circle at 86% 12%, rgba(124, 58, 237, 0.06), transparent 42%), var(--kb-bg);
+  --kb-status-ok: #16a34a;
+  --kb-status-warn: #d97706;
+  --kb-fire-tint: rgba(245, 158, 11, 0.14);
+  --kb-fire-border: rgba(217, 119, 6, 0.4);
+  --kb-fire-bubble: #c2410c;
+  --kb-mic-ring: rgba(37, 99, 235, 0.45);
+  --kb-mic-ring-fade: rgba(37, 99, 235, 0);
+
+  /* Focus & feedback */
+  --kb-focus: #2563eb;
+  --kb-notice-bg: #fef3c7;
+  --kb-notice-border: #f59e0b;
+  --kb-notice-text: #92400e;
+
+  /* Reserved strictly for LIVE badge and wickets (#dc2626 = 4.83:1 with white text) */
+  --kb-live-red: #dc2626;
+  --kb-live-red-dark: #dc2626;
+  --kb-wicket-red: #dc2626;
+  --kb-wicket-tint: #fee2e2;
+  --kb-wicket-border: #fca5a5;
+  --kb-wicket-row-bg: rgba(220, 38, 38, 0.05);
+  --kb-wicket-text-soft: #991b1b;
+}
+
+/* Dark theme (default — original navy + blue/pink palette) */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --kb-bg: #070a12;
+  --kb-bg-elevated: #0d1220;
+  --kb-card: #12192b;
+  --kb-card-hover: #172038;
+  --kb-stage-start: #0b1224;
+  --kb-stage-end: #141c33;
+  --kb-border: rgba(148, 163, 184, 0.13);
+  --kb-border-strong: rgba(148, 163, 184, 0.24);
+
+  /* Text */
+  --kb-text: #f8fafc;
+  --kb-text-secondary: #a8b4c9;
+  --kb-text-muted: #8a97ae;
+  --kb-on-accent: #ffffff;
+
+  /* Brand accents & gradient */
+  --kb-accent-blue: #2563eb;
+  --kb-accent-blue-bright: #3b82f6;
+  --kb-accent-violet: #7c3aed;
+  --kb-accent-pink: #ec4899;
+  --kb-accent-gradient: linear-gradient(135deg, #2563eb 0%, #6366f1 48%, #ec4899 100%);
+  --kb-accent-glow: 0 10px 30px -10px rgba(99, 102, 241, 0.55);
+
+  /* Over circle "4" */
+  --kb-four-bg: #2563eb;
+  --kb-four-text: #ffffff;
+  --kb-four-border: transparent;
+
+  /* Batting / bowling tints & badges */
+  --kb-bat-tint: rgba(59, 130, 246, 0.14);
+  --kb-bat-border: rgba(96, 165, 250, 0.36);
+  --kb-bat-text: #93c5fd;
+  --kb-bowl-tint: rgba(124, 58, 237, 0.16);
+  --kb-bowl-border: rgba(167, 139, 250, 0.38);
+  --kb-bowl-text: #c4b5fd;
+  --kb-win-bat: #2563eb;
+  --kb-win-bowl: #ec4899;
+  --kb-win-bat-text: #93c5fd;
+  --kb-win-bowl-text: #f9a8d4;
+
+  /* Neutral surface helpers */
+  --kb-surface-inset: rgba(7, 10, 18, 0.45);
+  --kb-surface-inset-soft: rgba(7, 10, 18, 0.32);
+  --kb-skeleton: rgba(148, 163, 184, 0.16);
+  --kb-skeleton-strong: rgba(148, 163, 184, 0.22);
+  --kb-badge-on-gradient-bg: rgba(7, 10, 18, 0.35);
+  --kb-scrim: rgba(7, 10, 18, 0.75);
+  --kb-nav-bg: rgba(10, 14, 26, 0.97);
+  --kb-control-bg: rgba(13, 18, 32, 0.92);
+  --kb-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -18px rgba(0, 0, 0, 0.72);
+  --kb-stage-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -24px rgba(15, 23, 42, 0.9);
+  --kb-control-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.8);
+  --kb-nav-shadow: 0 -10px 28px -18px rgba(0, 0, 0, 0.85);
+  --kb-flag-ring: rgba(255, 255, 255, 0.18);
+  --kb-scrollbar-thumb: rgba(148, 163, 184, 0.26);
+  --kb-scrollbar-thumb-hover: rgba(148, 163, 184, 0.4);
+  --kb-grid-line: rgba(148, 163, 184, 0.16);
+  --kb-axis-text: rgba(148, 163, 184, 0.85);
+  --kb-target-line: rgba(248, 250, 252, 0.45);
+  --kb-spinner-track: rgba(248, 250, 252, 0.3);
+  --kb-stage-bg: radial-gradient(circle at 12% 10%, rgba(37, 99, 235, 0.26), transparent 46%), radial-gradient(circle at 90% 18%, rgba(236, 72, 153, 0.18), transparent 48%), linear-gradient(160deg, var(--kb-stage-start) 0%, var(--kb-stage-end) 100%);
+  --kb-summary-bg: radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.16), transparent 55%), var(--kb-card);
+  --kb-login-bg: radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.2), transparent 45%), radial-gradient(circle at 86% 12%, rgba(236, 72, 153, 0.14), transparent 42%), var(--kb-bg);
+  --kb-status-ok: #22c55e;
+  --kb-status-warn: #f59e0b;
+  --kb-fire-tint: rgba(245, 158, 11, 0.16);
+  --kb-fire-border: rgba(245, 158, 11, 0.48);
+  --kb-fire-bubble: rgba(234, 88, 12, 0.92);
+  --kb-mic-ring: rgba(99, 102, 241, 0.55);
+  --kb-mic-ring-fade: rgba(99, 102, 241, 0);
+
+  /* Focus & feedback */
+  --kb-focus: #60a5fa;
+  --kb-notice-bg: rgba(245, 158, 11, 0.12);
+  --kb-notice-border: rgba(245, 158, 11, 0.42);
+  --kb-notice-text: #fcd34d;
+
+  /* Reserved strictly for LIVE badge and wickets */
+  --kb-live-red: #ef4444;
+  --kb-live-red-dark: #dc2626;
+  --kb-wicket-red: #ef4444;
+  --kb-wicket-tint: rgba(239, 68, 68, 0.14);
+  --kb-wicket-border: rgba(239, 68, 68, 0.35);
+  --kb-wicket-row-bg: rgba(239, 68, 68, 0.06);
+  --kb-wicket-text-soft: #fca5a5;
 }
 
 *,
@@ -101,18 +253,15 @@ a {
   background-color: var(--kb-card);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-xl);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -18px rgba(0, 0, 0, 0.72);
+  box-shadow: var(--kb-card-shadow);
   transition: background-color var(--kb-transition-fast), border-color var(--kb-transition-fast);
 }
 
 .kb-stage {
-  background:
-    radial-gradient(circle at 12% 10%, rgba(37, 99, 235, 0.26), transparent 46%),
-    radial-gradient(circle at 90% 18%, rgba(236, 72, 153, 0.18), transparent 48%),
-    linear-gradient(160deg, var(--kb-stage-start) 0%, var(--kb-stage-end) 100%);
-  border: 1px solid var(--kb-border-strong);
+  background: var(--kb-stage-bg);
+  border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-xl);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -24px rgba(15, 23, 42, 0.9);
+  box-shadow: var(--kb-stage-shadow);
 }
 
 .kb-icon-btn {
@@ -138,7 +287,7 @@ a {
 }
 
 .kb-icon-btn:hover:not(:disabled) {
-  background-color: rgba(148, 163, 184, 0.14);
+  background-color: var(--kb-card-hover);
 }
 
 .kb-icon-btn:active:not(:disabled) {
@@ -156,22 +305,22 @@ a {
 }
 
 .kb-wicket-row {
-  background-color: rgba(239, 68, 68, 0.06);
+  background-color: var(--kb-wicket-row-bg);
   box-shadow: inset 3px 0 0 var(--kb-wicket-red);
 }
 
 .kb-six-row {
-  background-color: rgba(236, 72, 153, 0.045);
-  box-shadow: inset 3px 0 0 #ec4899;
+  background-color: var(--kb-bowl-tint);
+  box-shadow: inset 3px 0 0 var(--kb-accent-violet);
 }
 
 .kb-four-row {
-  box-shadow: inset 3px 0 0 rgba(59, 130, 246, 0.72);
+  box-shadow: inset 3px 0 0 var(--kb-accent-blue);
 }
 
 .kb-aside-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: var(--kb-scrollbar-thumb) transparent;
 }
 
 .kb-aside-scroll::-webkit-scrollbar {
@@ -183,13 +332,13 @@ a {
 }
 
 .kb-aside-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.25);
+  background-color: var(--kb-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 .kb-dark-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.26) transparent;
+  scrollbar-color: var(--kb-scrollbar-thumb) transparent;
 }
 
 .kb-dark-scroll::-webkit-scrollbar {
@@ -202,12 +351,12 @@ a {
 }
 
 .kb-dark-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.26);
+  background-color: var(--kb-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 .kb-dark-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(148, 163, 184, 0.4);
+  background-color: var(--kb-scrollbar-thumb-hover);
 }
 
 .kb-btn-primary {
@@ -218,7 +367,7 @@ a {
   border: none;
   border-radius: var(--kb-radius-pill);
   background-image: var(--kb-accent-gradient);
-  color: var(--kb-text);
+  color: var(--kb-on-accent);
   font-weight: 600;
   font-size: 0.9375rem;
   padding: var(--kb-space-3) var(--kb-space-5);
@@ -303,7 +452,7 @@ a {
   gap: var(--kb-space-2);
   border-radius: var(--kb-radius-pill);
   background-color: var(--kb-live-red-dark);
-  color: var(--kb-text);
+  color: var(--kb-on-accent);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -321,7 +470,7 @@ a {
   gap: var(--kb-space-2);
   border-radius: var(--kb-radius-pill);
   border: 1px solid var(--kb-border-strong);
-  background-color: rgba(15, 23, 42, 0.75);
+  background-color: var(--kb-surface-inset);
   color: var(--kb-text-secondary);
   font-size: 0.72rem;
   font-weight: 700;
@@ -340,7 +489,7 @@ a {
 
 .kb-tab-active {
   background-image: var(--kb-accent-gradient);
-  color: var(--kb-text);
+  color: var(--kb-on-accent);
   box-shadow: var(--kb-accent-glow);
 }
 
@@ -393,10 +542,10 @@ a {
 @keyframes kb-mic-glow {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55);
+    box-shadow: 0 0 0 0 var(--kb-mic-ring);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
+    box-shadow: 0 0 0 8px var(--kb-mic-ring-fade);
   }
 }
 
@@ -414,8 +563,8 @@ a {
 .kb-spinner {
   width: 1rem;
   height: 1rem;
-  border: 2px solid rgba(248, 250, 252, 0.3);
-  border-top-color: var(--kb-text);
+  border: 2px solid var(--kb-spinner-track);
+  border-top-color: var(--kb-on-accent);
   border-radius: 50%;
   animation: kb-spin 650ms linear infinite;
 }
