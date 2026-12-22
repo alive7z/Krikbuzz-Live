@@ -129,21 +129,25 @@ function BrandMark() {
         height: '2rem',
         borderRadius: 'var(--kb-radius-md)',
         backgroundImage: 'var(--kb-accent-gradient)',
+        color: 'var(--kb-on-accent)',
       }}
     >
       <svg
-        width="18"
-        height="18"
+        width="19"
+        height="19"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2.4"
         strokeLinecap="round"
+        strokeLinejoin="round"
       >
-        <path d="M7 19V5" />
-        <path d="M12 19V5" />
-        <path d="M17 19V5" />
-        <path d="M6 5h12" />
+        <circle cx="12" cy="12" r="8.5" strokeWidth="2" />
+        <g transform="rotate(-45 12 12)">
+          <path d="M10.1 4.1c1 5.2 1 10.6 0 15.8" strokeWidth="1.35" />
+          <path d="M13.9 4.1c-1 5.2-1 10.6 0 15.8" strokeWidth="1.35" />
+          <path d="M8.3 5.2c1 4.5 1 9.1 0 13.6" strokeWidth="1.05" strokeDasharray="1.1 1.6" />
+          <path d="M15.7 5.2c-1 4.5-1 9.1 0 13.6" strokeWidth="1.05" strokeDasharray="1.1 1.6" />
+        </g>
       </svg>
     </span>
   );
