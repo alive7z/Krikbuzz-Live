@@ -377,6 +377,25 @@ describe('Commentary batcher', () => {
     expect(hasInvalidNumber('Kya chhe run maare hain!', allowed, ctx, { hinglish: true })).toBe(true);
     expect(hasInvalidNumber('Shaandaar chaar run!', allowed, ctx, { hinglish: true })).toBe(false);
     expect(hasInvalidNumber('Kya shot hai, do not miss this 4!', allowed, ctx, { hinglish: true })).toBe(false);
+    expect(hasInvalidNumber('Just do it, boundary for 4!', allowed, ctx, { hinglish: true })).toBe(false);
+
+    // Ambiguous words next to run/runs/ball/balls/over/wicket must be validated
+    expect(hasInvalidNumber('Yahan do run mile!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Do ball mein out!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Teen over baaki hain!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Paanch wicket gir gaye!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Gyarah run aaye hain!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('Pandrah run ban gaye!', allowed, ctx, { hinglish: true })).toBe(true);
+
+    // Devanagari digits & Hindi number words
+    expect(hasInvalidNumber('शानदार १२ रन!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('शानदार ४ रन!', allowed, ctx, { hinglish: true })).toBe(false);
+    expect(hasInvalidNumber('दो रन लिए!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('दो बॉल बची हैं!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('चार रन का शॉट!', allowed, ctx, { hinglish: true })).toBe(false);
+    expect(hasInvalidNumber('अर्धशतक पूरा हुआ!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('शानदार छक्का!', allowed, ctx, { hinglish: true })).toBe(true);
+    expect(hasInvalidNumber('शानदार चौका!', allowed, ctx, { hinglish: true })).toBe(false);
   });
 
   it('generates AI commentary strictly ONCE per ball seq even if enqueued twice', async () => {
