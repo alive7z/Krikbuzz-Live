@@ -30,8 +30,7 @@ export default function InningsSummaryCard({
             : `${inningsLabel} summary`
       }
       style={{
-        background:
-          'radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.16), transparent 55%), var(--kb-card)',
+        background: 'var(--kb-summary-bg)',
         borderColor: 'var(--kb-border-strong)',
       }}
     >
@@ -41,7 +40,7 @@ export default function InningsSummaryCard({
             className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
             style={{
               backgroundImage: 'var(--kb-accent-gradient)',
-              color: 'var(--kb-text)',
+              color: 'var(--kb-on-accent)',
             }}
           >
             {inningsLabel} Summary
