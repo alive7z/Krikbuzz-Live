@@ -8,7 +8,7 @@ Maps each competition requirement to its spec test suite in `server/test/spec/` 
 | **M2** Live feed (200 seeded innings through `applyBall`, replay rebuild, `/balls?since=` edge cases) | `server/test/spec/m2-live-feed.test.js` | **225** | Passing |
 | **M3** Realtime (`since` matrix, 200 seeded disconnect/reconnect runs, slow client, early close, 50-client latency) | `server/test/spec/m3-realtime.test.js` | **220** | Passing |
 | **M4** Predictions (3 buckets × 0–40 runs, validation, lock timing, wide ball 1, concurrent duplicates, cycle rollover, voided overs, ties) | `server/test/spec/m4-predictions.test.js` | **206** | Passing |
-| **M5** Chat (fake-clock sliding window, EN/HI/Hinglish abuse × evasions, 100+ clean phrases, AI timeout/fail, status order) | `server/test/spec/m5-chat.test.js` | — | Pending |
+| **M5** Chat (fake-clock sliding window, EN/HI/Hinglish abuse × evasions, 105 clean phrases, AI timeout/fail, status order) | `server/test/spec/m5-chat.test.js` | **251** | Passing |
 | **M6a** Commentary (EN/Hinglish/Devanagari `numberCheck`, batching, budget, fallback, non-blocking) | `server/test/spec/m6a-commentary.test.js` | — | Pending |
 | **M6b** Ask (14 intents × 8 phrasings, 100+ refusals/injections, independent calc over 100 seeded innings, fake AI numbers ignored) | `server/test/spec/m6b-ask.test.js` | — | Pending |
 | **G2** Summary (highlights over seeded innings, number check, template fallback) | `server/test/spec/g2-summary.test.js` | — | Pending |
