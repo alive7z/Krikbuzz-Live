@@ -71,10 +71,10 @@
   --kb-bowl-tint: rgba(124, 58, 237, 0.1);
   --kb-bowl-border: rgba(124, 58, 237, 0.32);
   --kb-bowl-text: #6d28d9;
-  --kb-win-bat: #2563eb;
-  --kb-win-bowl: #db2777;
-  --kb-win-bat-text: #1d4ed8;
-  --kb-win-bowl-text: #be185d;
+  --kb-win-bat: #0f766e;
+  --kb-win-bowl: #7c3aed;
+  --kb-win-bat-text: #0f766e;
+  --kb-win-bowl-text: #6d28d9;
 
   /* Neutral surface helpers */
   --kb-surface-inset: #f1f5f9;
