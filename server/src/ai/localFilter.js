@@ -88,7 +88,7 @@ function joinSpacedSingles(text) {
 function buildVariants(rawText) {
   const base = normalizeBase(rawText);
   const leet = applyLeet(base);
-  const dePunctTokens = leet.replace(/(\p{L})[._\-*]+(?=\p{L})/gu, '$1');
+  const dePunctTokens = leet.replace(/([\p{L}\p{M}])[._\-*]+(?=[\p{L}\p{M}])/gu, '$1');
   const joinedSingles = joinSpacedSingles(leet);
   const joinedNoPunct = joinSpacedSingles(dePunctTokens);
   const collapsedTripleDouble = joinedNoPunct.replace(/(.)\1{2,}/gu, '$1$1');
@@ -99,20 +99,26 @@ function buildVariants(rawText) {
   const rawCollapsed = rawJoined.replace(/(.)\1{2,}/gu, '$1');
   const rawCollapsedDouble = rawJoined.replace(/(.)\1{2,}/gu, '$1$1');
 
-  return [
-    ...new Set([
-      base,
-      leet,
-      dePunctTokens,
-      joinedSingles,
-      joinedNoPunct,
-      collapsedTripleDouble,
-      collapsedTripleSingle,
-      rawJoined,
-      rawCollapsed,
-      rawCollapsedDouble,
-    ]),
-  ];
+  // Space/separator-stripped form catches spaced/dotted multi-word threats (multi-word rules only).
+  const noSpaces = joinedNoPunct.replace(/[\s._\-*]+/g, '');
+
+  return {
+    variants: [
+      ...new Set([
+        base,
+        leet,
+        dePunctTokens,
+        joinedSingles,
+        joinedNoPunct,
+        collapsedTripleDouble,
+        collapsedTripleSingle,
+        rawJoined,
+        rawCollapsed,
+        rawCollapsedDouble,
+      ]),
+    ],
+    noSpaces,
+  };
 }
 
 function buildTermRegex(term) {
@@ -122,10 +128,24 @@ function buildTermRegex(term) {
   return new RegExp(`(?:^|[\\s\\p{P}\\p{S}])${escaped}(?:$|[\\s\\p{P}\\p{S}])`, 'u');
 }
 
+function compileRule(term, lang) {
+  const compact = normalizeBase(term).replace(/\s+/g, '');
+  const isMultiWord = /\s/.test(term.trim());
+  return {
+    term,
+    lang,
+    regex: buildTermRegex(term),
+    compactRegex:
+      isMultiWord && compact.length >= 8
+        ? new RegExp(escapeRegex(compact), 'u')
+        : null,
+  };
+}
+
 const COMPILED_RULES = [
-  ...ABUSE_TERMS_EN.map((term) => ({ term, lang: 'en', regex: buildTermRegex(term) })),
-  ...ABUSE_TERMS_HI.map((term) => ({ term, lang: 'hi', regex: buildTermRegex(term) })),
-  ...ABUSE_TERMS_HINGLISH.map((term) => ({ term, lang: 'hinglish', regex: buildTermRegex(term) })),
+  ...ABUSE_TERMS_EN.map((term) => compileRule(term, 'en')),
+  ...ABUSE_TERMS_HI.map((term) => compileRule(term, 'hi')),
+  ...ABUSE_TERMS_HINGLISH.map((term) => compileRule(term, 'hinglish')),
 ];
 
 // Also export helper for tests/maintenance so wordlists stay single-source-of-truth.
@@ -136,16 +156,20 @@ export function checkLocalAbuse(text) {
     return { flagged: false, reason: null };
   }
 
-  const variants = buildVariants(text);
+  const { variants, noSpaces } = buildVariants(text);
 
-  for (const variant of variants) {
-    for (const rule of COMPILED_RULES) {
-      if (rule.regex.test(variant)) {
-        return {
-          flagged: true,
-          reason: `Matched local ${rule.lang} abuse filter`,
-        };
-      }
+  for (const rule of COMPILED_RULES) {
+    if (variants.some((variant) => rule.regex.test(variant))) {
+      return {
+        flagged: true,
+        reason: `Matched local ${rule.lang} abuse filter`,
+      };
+    }
+    if (rule.compactRegex && rule.compactRegex.test(noSpaces)) {
+      return {
+        flagged: true,
+        reason: `Matched local ${rule.lang} abuse filter`,
+      };
     }
   }
 
