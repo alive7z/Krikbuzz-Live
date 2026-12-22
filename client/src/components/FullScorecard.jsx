@@ -153,7 +153,7 @@ export default function FullScorecard({
 
       {/* Batting Table */}
       <section className="kb-surface-card overflow-hidden" aria-label="Batting scorecard">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto kb-dark-scroll">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr
@@ -305,7 +305,7 @@ export default function FullScorecard({
 
       {/* Bowling Table */}
       <section className="kb-surface-card overflow-hidden" aria-label="Bowling scorecard">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto kb-dark-scroll">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr
