@@ -5,6 +5,11 @@ const MAX_COMMENTARY_LENGTH = 220;
 const HTML_TAG_RE = /<[^>]*>/;
 const THOUSANDS_COMMA_RE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?/g;
 const DIGIT_TOKEN_RE = /\d+(?:\.\d+)?/g;
+const DEVANAGARI_DIGIT_RE = /[\u0966-\u096F]/g;
+
+function normalizeDevanagariDigits(text) {
+  return text.replace(DEVANAGARI_DIGIT_RE, (ch) => String(ch.charCodeAt(0) - 0x0966));
+}
 
 const MILESTONE_CHECKS = Object.freeze([
   { re: /\bdozen\b/i, flag: 'isDozen' },
@@ -18,25 +23,70 @@ const HINGLISH_MILESTONE_CHECKS = Object.freeze([
   { re: /\b(?:ardh[-\s]?shatak|pachaas|pachas)\b/i, flag: 'isHalfCentury' },
   { re: /\b(?:shatak|sau)\b/i, flag: 'isCentury' },
   { re: /\bhat[-\s]?trick\b/i, flag: 'isHatTrick' },
+  { re: /(?<![\p{L}\p{N}])(?:अर्ध[-\s]?शतक|पचास)(?![\p{L}\p{N}])/iu, flag: 'isHalfCentury' },
+  { re: /(?<![\p{L}\p{N}])(?:शतक|सौ)(?![\p{L}\p{N}])/iu, flag: 'isCentury' },
+  { re: /(?<![\p{L}\p{N}])(?:हैट[-\s]?ट्रिक|हैट्रिक)(?![\p{L}\p{N}])/iu, flag: 'isHatTrick' },
 ]);
 
-// Safe Hinglish number words (avoids false positives on English "do" unless paired with a cricket noun).
+// Cricket noun units for ambiguous words like "do" (verb vs number 2).
+const HINGLISH_UNIT = '(?:runs?|balls?|overs?|wickets?)';
+const HINDI_UNIT = '(?:रनों|रन|गेंदों|गेंद|बॉल|ओवरों|ओवर|विकेटों|विकेट|runs?|balls?|overs?|wickets?)';
+
+// Safe Hinglish & Hindi (Devanagari) number words.
+// Ambiguous words like "do" only trigger next to run, runs, ball, balls, over, overs, or wicket(s).
 const HINGLISH_RUN_WORDS = Object.freeze([
   { re: /\bshunya\b/i, value: 0 },
-  { re: /\bek\s+(?:runs?|wickets?|overs?)\b/i, value: 1 },
-  { re: /\bdo\s+(?:runs?|wickets?|overs?)\b/i, value: 2 },
-  { re: /\bteen\s+(?:runs?|wickets?|overs?)\b/i, value: 3 },
-  { re: /\b(?:chaar|char)\s+(?:runs?|wickets?|overs?)\b/i, value: 4 },
-  { re: /\b(?:paanch|panch)\s+(?:runs?|wickets?|overs?)\b/i, value: 5 },
-  { re: /\b(?:chhe|che)\s+(?:runs?|wickets?|overs?)\b/i, value: 6 },
-  { re: /\b(?:saat|sat)\s+(?:runs?|wickets?|overs?)\b/i, value: 7 },
-  { re: /\b(?:aath|ath)\s+(?:runs?|wickets?|overs?)\b/i, value: 8 },
-  { re: /\bnau\s+(?:runs?|wickets?|overs?)\b/i, value: 9 },
-  { re: /\bdas\s+(?:runs?|wickets?|overs?)\b/i, value: 10 },
-  { re: /\bbaarah\s+(?:runs?|wickets?|overs?)\b/i, value: 12 },
-  { re: /\bbees\s+(?:runs?|wickets?|overs?)\b/i, value: 20 },
+  { re: new RegExp(`\\bek\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 1 },
+  { re: new RegExp(`\\bdo\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 2 },
+  { re: new RegExp(`\\bteen\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 3 },
+  { re: new RegExp(`\\b(?:chaar|char)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 4 },
+  { re: new RegExp(`\\b(?:paanch|panch)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 5 },
+  { re: new RegExp(`\\b(?:chhe|che)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 6 },
+  { re: new RegExp(`\\b(?:saat|sat)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 7 },
+  { re: new RegExp(`\\b(?:aath|ath)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 8 },
+  { re: new RegExp(`\\bnau\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 9 },
+  { re: new RegExp(`\\bdas\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 10 },
+  { re: new RegExp(`\\bgyarah\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 11 },
+  { re: new RegExp(`\\b(?:baarah|barah)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 12 },
+  { re: new RegExp(`\\bterah\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 13 },
+  { re: new RegExp(`\\bchaudah\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 14 },
+  { re: new RegExp(`\\b(?:pandrah|pandra)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 15 },
+  { re: new RegExp(`\\bsolah\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 16 },
+  { re: new RegExp(`\\bsatrah\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 17 },
+  { re: new RegExp(`\\b(?:atharah|attharah)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 18 },
+  { re: new RegExp(`\\bunnees\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 19 },
+  { re: new RegExp(`\\bbees\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 20 },
+  { re: new RegExp(`\\bpachees\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 25 },
+  { re: new RegExp(`\\btees\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 30 },
+  { re: new RegExp(`\\b(?:chalees|chalis)\\s+${HINGLISH_UNIT}\\b`, 'i'), value: 40 },
   { re: /\bchauka\b/i, value: 4 },
   { re: /\bchhakka\b/i, value: 6 },
+]);
+
+const HINDI_RUN_WORDS = Object.freeze([
+  { re: /(?<![\p{L}\p{N}])शून्य(?![\p{L}\p{N}])/iu, value: 0 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])एक\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 1 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])दो\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 2 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])तीन\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 3 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])चार\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 4 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])(?:पांच|पाँच)\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 5 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])(?:छह|छः)\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 6 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])सात\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 7 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])आठ\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 8 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])नौ\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 9 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])दस\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 10 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])ग्यारह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 11 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])बारह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 12 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])तेरह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 13 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])चौदह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 14 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])पंद्रह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 15 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])सोलह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 16 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])सत्रह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 17 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])अठारह\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 18 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])उन्नीस\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 19 },
+  { re: new RegExp(`(?<![\\p{L}\\p{N}])बीस\\s+${HINDI_UNIT}(?![\\p{L}\\p{N}])`, 'iu'), value: 20 },
+  { re: /(?<![\p{L}\p{N}])चौका(?![\p{L}\p{N}])/iu, value: 4 },
+  { re: /(?<![\p{L}\p{N}])छक्का(?![\p{L}\p{N}])/iu, value: 6 },
 ]);
 
 const ONES_AND_TEENS = Object.freeze({
@@ -181,8 +231,9 @@ export function hasInvalidNumber(text, allowedNumbers, context = {}, options = {
 
   const allowed = normalizeAllowedSet(allowedNumbers);
 
-  // Strip thousands commas ("1,200" -> "1200") before extracting digit tokens.
-  const withoutCommas = trimmed.replace(THOUSANDS_COMMA_RE, (match) =>
+  // Normalize Devanagari digits (०-९ -> 0-9) and strip thousands commas ("1,200" -> "1200").
+  const normalizedDigits = normalizeDevanagariDigits(trimmed);
+  const withoutCommas = normalizedDigits.replace(THOUSANDS_COMMA_RE, (match) =>
     match.replaceAll(',', '')
   );
 
@@ -201,12 +252,20 @@ export function hasInvalidNumber(text, allowedNumbers, context = {}, options = {
     }
   }
 
-  if (options?.hinglish) {
-    for (const check of HINGLISH_MILESTONE_CHECKS) {
-      if (check.re.test(withoutCommas) && !context?.[check.flag]) {
-        return true;
-      }
+  // Check Devanagari Hindi milestones & words unconditionally (safe: never collide with English prose).
+  for (const hw of HINDI_RUN_WORDS) {
+    if (hw.re.test(withoutCommas) && !allowed.has(String(hw.value))) {
+      return true;
     }
+  }
+
+  for (const check of HINGLISH_MILESTONE_CHECKS) {
+    if (check.re.test(withoutCommas) && !context?.[check.flag]) {
+      return true;
+    }
+  }
+
+  if (options?.hinglish) {
     for (const hw of HINGLISH_RUN_WORDS) {
       if (hw.re.test(withoutCommas) && !allowed.has(String(hw.value))) {
         return true;
