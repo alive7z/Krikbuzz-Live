@@ -7,11 +7,15 @@ function trimTrailingSlashes(raw) {
 }
 
 function getEnv() {
+  let VITE_API_URL;
+  let VITE_WS_URL;
   try {
-    return import.meta?.env ?? {};
-  } catch {
-    return {};
-  }
+    VITE_API_URL = import.meta.env.VITE_API_URL;
+  } catch {}
+  try {
+    VITE_WS_URL = import.meta.env.VITE_WS_URL;
+  } catch {}
+  return { VITE_API_URL, VITE_WS_URL };
 }
 
 export function resolveApiBase(env = getEnv()) {
