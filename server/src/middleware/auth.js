@@ -7,7 +7,7 @@ export function createRequireAuth({ jwtSecret } = {}) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+    const match = authHeader.match(/^Bearer (\S+)$/i);
     if (!match) {
       return res.status(401).json({ error: 'Invalid authorization header' });
     }
