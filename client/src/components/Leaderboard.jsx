@@ -99,7 +99,7 @@ export default function Leaderboard({
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto kb-dark-scroll">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr
