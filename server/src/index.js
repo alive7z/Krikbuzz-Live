@@ -15,6 +15,7 @@ import { createPushService } from './push/pushService.js';
 import { createWsHub } from './realtime/hub.js';
 import { createPubSub } from './realtime/pubsub.js';
 import { createReactionBatcher } from './realtime/reactions.js';
+import { ensureDemoMatch } from './scripts/seedMatch.js';
 import { createLeaderElection } from './sim/leader.js';
 import { createSimulator } from './sim/simulator.js';
 
@@ -84,6 +85,13 @@ async function start() {
       process.env.CRICKET_DATA_ENABLED !== 'false' && hasCricketKey;
     const simEnabled = process.env.SIMULATOR_ENABLED !== 'false';
     const ballRange = getBallIntervalRange();
+
+    if (simEnabled) {
+      const { created, match } = await ensureDemoMatch();
+      if (created) {
+        console.log(`Seeded missing match "${match._id}" on empty database`);
+      }
+    }
 
     // Single fan-out helper: Redis subscriber fans out in cluster mode (no double delivery).
     function publishEvent(matchId, payload) {

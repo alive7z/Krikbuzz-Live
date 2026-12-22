@@ -47,16 +47,28 @@ export const DEMO_MATCH_SEED = {
   lockedAt: null,
 };
 
-export async function seedMatch(matchSeed = DEMO_MATCH_SEED) {
-  const result = await Match.updateOne(
-    { _id: matchSeed._id },
-    { $setOnInsert: matchSeed },
-    { upsert: true }
-  );
+export async function ensureDemoMatch(matchSeed = DEMO_MATCH_SEED) {
+  let created = false;
+  try {
+    const result = await Match.updateOne(
+      { _id: matchSeed._id },
+      { $setOnInsert: matchSeed },
+      { upsert: true }
+    );
+    created = result.upsertedCount === 1;
+  } catch (err) {
+    // Multi-instance startup race on an empty DB: another instance inserted first.
+    if (err?.code !== 11000) {
+      throw err;
+    }
+  }
 
-  const created = result.upsertedCount === 1;
   const match = await Match.findById(matchSeed._id).lean();
   return { created, match };
+}
+
+export async function seedMatch(matchSeed = DEMO_MATCH_SEED) {
+  return ensureDemoMatch(matchSeed);
 }
 
 async function runCli() {
