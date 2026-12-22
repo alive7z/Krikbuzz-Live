@@ -293,7 +293,7 @@ export default function Scoreboard({
                   style={{ backgroundColor: 'var(--kb-on-accent)' }}
                   aria-hidden="true"
                 />
-                DEMO LIVE
+                LIVE
               </span>
               <span className="kb-status-pill">Simulated demo</span>
             </>

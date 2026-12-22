@@ -206,7 +206,7 @@ export default function OtherMatchesRow({
                 minHeight: '1.75rem',
               }}
             >
-              Back to Demo Live
+              Back to Live
             </button>
           )}
         </div>

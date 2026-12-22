@@ -922,7 +922,7 @@ export default function Match({
               className="text-lg font-bold tracking-tight"
               style={{ color: 'var(--kb-text)' }}
             >
-              Demo Live predictions
+              Live predictions
             </h2>
             <p
               className="text-sm"
@@ -935,7 +935,7 @@ export default function Match({
               onClick={handleBackToDemo}
               className="kb-btn-primary"
             >
-              Back to Demo Live
+              Back to Live
             </button>
           </div>
         );
