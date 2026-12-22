@@ -155,11 +155,11 @@ export default function Chat({
               >
                 <div
                   className="h-3 w-20 rounded"
-                  style={{ backgroundColor: 'rgba(148, 163, 184, 0.2)' }}
+                  style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
                 />
                 <div
                   className="h-4 w-3/4 rounded mt-2"
-                  style={{ backgroundColor: 'rgba(148, 163, 184, 0.14)' }}
+                  style={{ backgroundColor: 'var(--kb-skeleton)' }}
                 />
               </div>
             ))}
@@ -192,10 +192,10 @@ export default function Chat({
                   style={{
                     borderRadius: 'var(--kb-radius-md)',
                     backgroundColor: isMine
-                      ? 'rgba(37, 99, 235, 0.14)'
+                      ? 'var(--kb-bat-tint)'
                       : 'var(--kb-bg-elevated)',
                     border: isMine
-                      ? '1px solid rgba(96, 165, 250, 0.35)'
+                      ? '1px solid var(--kb-bat-border)'
                       : '1px solid var(--kb-border)',
                   }}
                 >
