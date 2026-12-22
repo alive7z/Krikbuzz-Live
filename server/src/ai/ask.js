@@ -325,10 +325,10 @@ export function matchQuestionPattern(question, squads = {}) {
 
   // 6) Anchored team score phrasings so off-topic questions do not false-match.
   if (
-    /^(?:(?:what|whats)\s+(?:is\s+)?(?:the\s+)?)?(?:current\s+|live\s+|match\s+|team\s+)?score$/i.test(
+    /^(?:(?:what|whats)\s+(?:is\s+)?(?:the\s+)?|(?:tell\s+me|show(?:\s+me)?)\s+(?:the\s+)?)?(?:current\s+|live\s+|match\s+|team\s+)?score(?:\s+please|\s+right\s+now)?$/i.test(
       norm
     ) ||
-    /^(?:tell\s+me\s+)?(?:the\s+)?(?:current|live|match|team)\s+score$/i.test(norm)
+    /^how\s+many\s+runs?\s+(?:are\s+)?on\s+the\s+board$/i.test(norm)
   ) {
     return withInnings({ intent: 'score' });
   }
@@ -544,14 +544,19 @@ export async function askMatch({
   let source = 'pattern';
 
   if (!intentObj) {
-    const aiResult = await gateway.callAI({
-      feature: 'ask',
-      timeoutMs: 3500,
-      temperature: 0,
-      jsonMode: true,
-      systemPrompt: buildAskSystemPrompt(match.squads),
-      userPrompt: buildAskUserPrompt(question),
-    });
+    let aiResult = null;
+    try {
+      aiResult = await gateway.callAI({
+        feature: 'ask',
+        timeoutMs: 3500,
+        temperature: 0,
+        jsonMode: true,
+        systemPrompt: buildAskSystemPrompt(match.squads),
+        userPrompt: buildAskUserPrompt(question),
+      });
+    } catch {
+      return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
+    }
 
     if (!aiResult?.ok || typeof aiResult.text !== 'string') {
       return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
