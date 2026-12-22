@@ -278,4 +278,61 @@ describe('WebSocket live feed and replay hub', () => {
 
     expect(hub.getClientCount('demo')).toBe(0);
   });
+
+  it('accepts valid WS reactions and ignores oversized (>200B), invalid, unknown, or >5/s messages', async () => {
+    const received = [];
+    const customServer = http.createServer();
+    let nowMs = 10_000;
+    const customHub = createWsHub({
+      server: customServer,
+      onReaction: (matchId, type) => received.push({ matchId, type }),
+      clockFn: () => nowMs,
+    });
+
+    await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
+    const port = customServer.address().port;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=demo`);
+
+    try {
+      await waitForOpen(ws);
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Ignored: invalid JSON, binary, unknown type, oversized >200 bytes
+      ws.send('not json');
+      ws.send(Buffer.from('{"type":"four"}'), { binary: true });
+      ws.send(JSON.stringify({ type: 'cheat' }));
+      ws.send(JSON.stringify({ type: 'four', pad: 'x'.repeat(220) }));
+
+      // Accepted: 5 valid reactions in the same second
+      ws.send(JSON.stringify({ type: 'four' }));
+      ws.send(JSON.stringify({ type: 'six' }));
+      ws.send(JSON.stringify({ type: 'wicket' }));
+      ws.send(JSON.stringify({ type: 'fire' }));
+      ws.send(JSON.stringify({ type: 'four' }));
+
+      // Ignored: 6th valid reaction inside 1000ms window
+      ws.send(JSON.stringify({ type: 'six' }));
+
+      await new Promise((r) => setTimeout(r, 80));
+      expect(received).toEqual([
+        { matchId: 'demo', type: 'four' },
+        { matchId: 'demo', type: 'six' },
+        { matchId: 'demo', type: 'wicket' },
+        { matchId: 'demo', type: 'fire' },
+        { matchId: 'demo', type: 'four' },
+      ]);
+
+      // Advance past 1s window -> next reaction accepted again
+      nowMs += 1_001;
+      ws.send(JSON.stringify({ type: 'six' }));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(received).toHaveLength(6);
+      expect(received[5]).toEqual({ matchId: 'demo', type: 'six' });
+    } finally {
+      ws.close();
+      await waitForClose(ws).catch(() => {});
+      await customHub.close();
+      await new Promise((resolve) => customServer.close(resolve));
+    }
+  });
 });
