@@ -25,7 +25,7 @@ export default function TeamFlag({ team, size = 'sm', className = '' }) {
         height={height}
         viewBox="0 0 18 12"
         className={`inline-block shrink-0 rounded-[2px] ${className}`}
-        style={{ boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.18)' }}
+        style={{ boxShadow: '0 0 0 1px var(--kb-flag-ring)' }}
         aria-hidden="true"
       >
         <rect width="18" height="4" y="0" fill="#FF9933" />
@@ -44,7 +44,7 @@ export default function TeamFlag({ team, size = 'sm', className = '' }) {
         height={height}
         viewBox="0 0 18 12"
         className={`inline-block shrink-0 rounded-[2px] ${className}`}
-        style={{ boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.18)' }}
+        style={{ boxShadow: '0 0 0 1px var(--kb-flag-ring)' }}
         aria-hidden="true"
       >
         <rect width="18" height="12" fill="#012169" />
@@ -71,7 +71,7 @@ export default function TeamFlag({ team, size = 'sm', className = '' }) {
         height={height}
         viewBox="0 0 18 12"
         className={`inline-block shrink-0 rounded-[2px] ${className}`}
-        style={{ boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.18)' }}
+        style={{ boxShadow: '0 0 0 1px var(--kb-flag-ring)' }}
         aria-hidden="true"
       >
         <rect width="18" height="12" fill="#01411C" />
