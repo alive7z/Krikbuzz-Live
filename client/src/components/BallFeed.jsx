@@ -5,7 +5,7 @@ import {
   groupBallsByOver,
 } from '../utils/matchState.js';
 
-const DEFAULT_VISIBLE_OVERS = 3;
+const DEFAULT_VISIBLE_OVERS = 2;
 const LANG_STORAGE_KEY = 'krikbuzz_lang';
 
 function readStoredLang() {
@@ -489,7 +489,7 @@ export default function BallFeed({
             style={{ minHeight: '2.75rem' }}
           >
             {showAllOvers
-              ? 'Show latest 3 overs'
+              ? 'Show latest 2 overs'
               : `Show older overs (${hiddenOverCount} more)`}
           </button>
         </div>
