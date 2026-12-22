@@ -7,7 +7,7 @@ function getStatusBadge(pred) {
     return {
       text: 'Voided',
       style: {
-        backgroundColor: 'rgba(148, 163, 184, 0.14)',
+        backgroundColor: 'var(--kb-skeleton)',
         color: 'var(--kb-text-secondary)',
         border: '1px solid var(--kb-border-strong)',
       },
@@ -21,7 +21,7 @@ function getStatusBadge(pred) {
         text: '+10',
         style: {
           backgroundImage: 'var(--kb-accent-gradient)',
-          color: 'var(--kb-text)',
+          color: 'var(--kb-on-accent)',
           border: '1px solid transparent',
         },
       };
@@ -31,7 +31,7 @@ function getStatusBadge(pred) {
         text: '+3',
         style: {
           backgroundColor: 'var(--kb-accent-blue)',
-          color: 'var(--kb-text)',
+          color: 'var(--kb-on-accent)',
           border: '1px solid transparent',
         },
       };
@@ -49,7 +49,7 @@ function getStatusBadge(pred) {
   return {
     text: 'Pending',
     style: {
-      backgroundColor: 'rgba(245, 158, 11, 0.12)',
+      backgroundColor: 'var(--kb-notice-bg)',
       color: 'var(--kb-notice-text)',
       border: '1px solid var(--kb-notice-border)',
     },
@@ -233,8 +233,8 @@ export default function Predict({
             className="mt-[var(--kb-space-4)] p-[var(--kb-space-4)] flex items-center justify-between gap-[var(--kb-space-3)]"
             role="status"
             style={{
-              backgroundColor: 'rgba(37, 99, 235, 0.14)',
-              border: '1px solid rgba(96, 165, 250, 0.45)',
+              backgroundColor: 'var(--kb-bat-tint)',
+              border: '1px solid var(--kb-bat-border)',
               borderRadius: 'var(--kb-radius-lg)',
               color: 'var(--kb-text)',
             }}
@@ -275,7 +275,7 @@ export default function Predict({
                       : '1px solid var(--kb-border-strong)',
                     backgroundImage: isSelected ? 'var(--kb-accent-gradient)' : 'none',
                     backgroundColor: isSelected ? 'transparent' : 'var(--kb-bg-elevated)',
-                    color: 'var(--kb-text)',
+                    color: isSelected ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                     opacity: formDisabled ? 0.5 : 1,
                     cursor: formDisabled ? 'not-allowed' : 'pointer',
                     boxShadow: isSelected ? 'var(--kb-accent-glow)' : 'none',
@@ -301,8 +301,8 @@ export default function Predict({
               role="status"
               style={{
                 borderRadius: 'var(--kb-radius-md)',
-                backgroundColor: 'rgba(37, 99, 235, 0.14)',
-                border: '1px solid rgba(96, 165, 250, 0.45)',
+                backgroundColor: 'var(--kb-bat-tint)',
+                border: '1px solid var(--kb-bat-border)',
                 color: 'var(--kb-text)',
               }}
             >
@@ -348,8 +348,8 @@ export default function Predict({
                 key={badge}
                 className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
                 style={{
-                  backgroundColor: 'rgba(99, 102, 241, 0.16)',
-                  border: '1px solid rgba(129, 140, 248, 0.35)',
+                  backgroundColor: 'var(--kb-bowl-tint)',
+                  border: '1px solid var(--kb-bowl-border)',
                   color: 'var(--kb-text)',
                 }}
               >
@@ -401,7 +401,7 @@ export default function Predict({
                     cursor: 'pointer',
                     backgroundImage: active ? 'var(--kb-accent-gradient)' : 'none',
                     backgroundColor: active ? 'transparent' : 'transparent',
-                    color: active ? 'var(--kb-text)' : 'var(--kb-text-secondary)',
+                    color: active ? 'var(--kb-on-accent)' : 'var(--kb-text-secondary)',
                     transition: 'all var(--kb-transition-fast)',
                   }}
                 >
