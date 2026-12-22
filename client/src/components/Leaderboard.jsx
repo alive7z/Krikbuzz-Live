@@ -43,13 +43,13 @@ export default function Leaderboard({
       >
         <div
           className="h-5 w-36 rounded"
-          style={{ backgroundColor: 'rgba(148, 163, 184, 0.2)' }}
+          style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
         />
         {Array.from({ length: 5 }).map((_, i) => (
           <div
             key={i}
             className="h-12 w-full rounded-lg"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.12)' }}
+            style={{ backgroundColor: 'var(--kb-skeleton)' }}
           />
         ))}
       </section>
@@ -125,9 +125,9 @@ export default function Leaderboard({
                   style={{
                     borderColor: 'var(--kb-border)',
                     backgroundColor: isMe
-                      ? 'rgba(37, 99, 235, 0.16)'
+                      ? 'var(--kb-bat-tint)'
                       : isTop3
-                        ? 'rgba(99, 102, 241, 0.07)'
+                        ? 'var(--kb-bowl-tint)'
                         : 'transparent',
                   }}
                 >
@@ -141,13 +141,13 @@ export default function Leaderboard({
                         row.rank === 1
                           ? {
                               backgroundImage: 'var(--kb-accent-gradient)',
-                              color: 'var(--kb-text)',
+                              color: 'var(--kb-on-accent)',
                             }
                           : isTop3
                             ? {
-                                backgroundColor: 'rgba(59, 130, 246, 0.22)',
-                                color: 'var(--kb-text)',
-                                border: '1px solid rgba(96, 165, 250, 0.4)',
+                                backgroundColor: 'var(--kb-bowl-tint)',
+                                color: 'var(--kb-bowl-text)',
+                                border: '1px solid var(--kb-bowl-border)',
                               }
                             : {
                                 color: 'var(--kb-text-secondary)',
@@ -166,8 +166,8 @@ export default function Leaderboard({
                         <span
                           className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
                           style={{
-                            backgroundColor: 'rgba(59, 130, 246, 0.25)',
-                            color: 'var(--kb-text)',
+                            backgroundColor: 'var(--kb-bat-tint)',
+                            color: 'var(--kb-bat-text)',
                           }}
                         >
                           You
@@ -185,8 +185,8 @@ export default function Leaderboard({
                             backgroundColor:
                               row.currentStreak >= 3
                                 ? 'transparent'
-                                : 'rgba(148, 163, 184, 0.16)',
-                            color: 'var(--kb-text)',
+                                : 'var(--kb-skeleton)',
+                            color: row.currentStreak >= 3 ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
@@ -201,9 +201,9 @@ export default function Leaderboard({
                             key={badge}
                             className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap"
                             style={{
-                              backgroundColor: 'rgba(99, 102, 241, 0.16)',
-                              border: '1px solid rgba(129, 140, 248, 0.35)',
-                              color: 'var(--kb-text-secondary)',
+                              backgroundColor: 'var(--kb-bowl-tint)',
+                              border: '1px solid var(--kb-bowl-border)',
+                              color: 'var(--kb-bowl-text)',
                             }}
                           >
                             {badge}
