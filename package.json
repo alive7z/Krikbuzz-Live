@@ -8,6 +8,8 @@
     "build": "npm ci --include=dev --prefix client && npm run build --prefix client",
     "start": "npm run start --prefix server",
     "test": "npm test --prefix server",
+    "test:live": "node test-live.mjs",
+    "cleanup:qa": "npm run cleanup:qa --prefix server",
     "seed:admin": "npm run seed:admin --prefix server",
     "seed:match": "npm run seed:match --prefix server",
     "check:ai": "npm run check:ai --prefix server"

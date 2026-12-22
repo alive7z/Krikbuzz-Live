@@ -10,7 +10,8 @@
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:match": "node src/scripts/seedMatch.js",
     "check:ai": "node src/scripts/checkAi.js",
-    "generate:vapid": "node src/scripts/generateVapid.js"
+    "generate:vapid": "node src/scripts/generateVapid.js",
+    "cleanup:qa": "node src/scripts/cleanupQa.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
