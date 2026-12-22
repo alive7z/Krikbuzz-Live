@@ -91,8 +91,8 @@ function ManhattanChart({ overs = [], inningsLabel }) {
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ec4899" />
-            <stop offset="100%" stopColor="#2563eb" />
+            <stop offset="0%" stopColor="var(--kb-accent-blue)" />
+            <stop offset="100%" stopColor="var(--kb-accent-violet)" />
           </linearGradient>
         </defs>
 
@@ -105,7 +105,7 @@ function ManhattanChart({ overs = [], inningsLabel }) {
                 x2={width - pad.right}
                 y1={y}
                 y2={y}
-                stroke="rgba(148, 163, 184, 0.16)"
+                stroke="var(--kb-grid-line)"
                 strokeDasharray={tick === 0 ? undefined : '3 3'}
               />
               <text
@@ -113,7 +113,7 @@ function ManhattanChart({ overs = [], inningsLabel }) {
                 y={y + 3.5}
                 textAnchor="end"
                 fontSize="9.5"
-                fill="rgba(148, 163, 184, 0.85)"
+                fill="var(--kb-axis-text)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
                 {tick}
@@ -183,7 +183,7 @@ function ManhattanChart({ overs = [], inningsLabel }) {
                           textAnchor="middle"
                           fontSize="8"
                           fontWeight="700"
-                          fill="#ffffff"
+                          fill="var(--kb-on-accent)"
                         >
                           {row.wickets}
                         </text>
@@ -199,7 +199,7 @@ function ManhattanChart({ overs = [], inningsLabel }) {
                   y={height - 8}
                   textAnchor="middle"
                   fontSize="9.5"
-                  fill="rgba(148, 163, 184, 0.85)"
+                  fill="var(--kb-axis-text)"
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                   {overNum}
@@ -232,7 +232,9 @@ function ManhattanChart({ overs = [], inningsLabel }) {
   );
 }
 
-function WormChart({ inn1, inn2, homeShort, awayShort }) {
+function WormChart({ inn1, inn2, homeShort, awayShort, currentInnings = 1 }) {
+  const worm1Color = currentInnings === 1 ? 'var(--kb-accent-blue)' : 'var(--kb-accent-violet)';
+  const worm2Color = currentInnings === 2 ? 'var(--kb-accent-blue)' : 'var(--kb-accent-violet)';
   const gradId = useId();
   const worm1 = inn1?.worm ?? [];
   const worm2 = inn2?.worm ?? [];
@@ -286,8 +288,8 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#3b82f6" />
-            <stop offset="100%" stopColor="#ec4899" />
+            <stop offset="0%" stopColor="var(--kb-accent-blue)" />
+            <stop offset="100%" stopColor="var(--kb-accent-violet)" />
           </linearGradient>
         </defs>
 
@@ -300,7 +302,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
                 x2={width - pad.right}
                 y1={y}
                 y2={y}
-                stroke="rgba(148, 163, 184, 0.16)"
+                stroke="var(--kb-grid-line)"
                 strokeDasharray={tick === 0 ? undefined : '3 3'}
               />
               <text
@@ -308,7 +310,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
                 y={y + 3.5}
                 textAnchor="end"
                 fontSize="9.5"
-                fill="rgba(148, 163, 184, 0.85)"
+                fill="var(--kb-axis-text)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
                 {tick}
@@ -324,7 +326,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
             y={height - 8}
             textAnchor="middle"
             fontSize="9.5"
-            fill="rgba(148, 163, 184, 0.85)"
+            fill="var(--kb-axis-text)"
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {tick}
@@ -337,7 +339,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
             x2={width - pad.right}
             y1={toY(target)}
             y2={toY(target)}
-            stroke="rgba(248, 250, 252, 0.45)"
+            stroke="var(--kb-target-line)"
             strokeWidth="1.25"
             strokeDasharray="5 4"
           />
@@ -346,7 +348,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
         {worm1.length > 1 && (
           <polyline
             fill="none"
-            stroke="#60a5fa"
+            stroke={worm1Color}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -357,7 +359,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
         {worm2.length > 1 && (
           <polyline
             fill="none"
-            stroke={`url(#${gradId})`}
+            stroke={worm2Color}
             strokeWidth="2.75"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -370,7 +372,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
             cx={toX(worm1[worm1.length - 1].over)}
             cy={toY(worm1[worm1.length - 1].runs)}
             r="3.5"
-            fill="#60a5fa"
+            fill={worm1Color}
           />
         )}
         {worm2.length > 0 && (
@@ -378,7 +380,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
             cx={toX(worm2[worm2.length - 1].over)}
             cy={toY(worm2[worm2.length - 1].runs)}
             r="3.5"
-            fill="#ec4899"
+            fill={worm2Color}
           />
         )}
       </svg>
@@ -386,13 +388,13 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
       <div className="flex flex-wrap items-center gap-[var(--kb-space-4)] text-[11px]" style={{ color: 'var(--kb-text-secondary)' }}>
         {inn1 && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 rounded" style={{ backgroundColor: '#60a5fa' }} aria-hidden="true" />
+            <span className="inline-block w-3 h-0.5 rounded" style={{ backgroundColor: worm1Color }} aria-hidden="true" />
             {homeShort ? `${homeShort} (Inn 1)` : 'Innings 1'}
           </span>
         )}
         {inn2 && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 rounded" style={{ backgroundImage: 'var(--kb-accent-gradient)' }} aria-hidden="true" />
+            <span className="inline-block w-3 h-0.5 rounded" style={{ backgroundColor: worm2Color }} aria-hidden="true" />
             {awayShort ? `${awayShort} (Inn 2)` : 'Innings 2'}
           </span>
         )}
@@ -400,7 +402,7 @@ function WormChart({ inn1, inn2, homeShort, awayShort }) {
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block w-3 border-t border-dashed"
-              style={{ borderColor: 'rgba(248, 250, 252, 0.65)' }}
+              style={{ borderColor: 'var(--kb-target-line)' }}
               aria-hidden="true"
             />
             Target ({target})
@@ -556,6 +558,7 @@ export default function Charts({
         inn2={inn2}
         homeShort={homeShort}
         awayShort={awayShort}
+        currentInnings={currentInnings}
       />
     </div>
   );
