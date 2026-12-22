@@ -13,6 +13,7 @@ import ReactionBar from '../components/ReactionBar.jsx';
 import Scoreboard from '../components/Scoreboard.jsx';
 import TelemetryDrawer from '../components/TelemetryDrawer.jsx';
 import TeamFlag from '../components/TeamFlag.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import WinProbBar from '../components/WinProbBar.jsx';
 import { useMatchSocket } from '../hooks/useMatchSocket.js';
 import {
@@ -1289,6 +1290,7 @@ export default function Match({
                 className="kb-focusable kb-icon-btn"
                 style={{
                   backgroundImage: soundEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                  color: soundEnabled ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                 }}
               >
                 {soundEnabled ? (
@@ -1315,6 +1317,7 @@ export default function Match({
                   className="kb-focusable kb-icon-btn px-2 text-xs font-semibold"
                   style={{
                     backgroundImage: voiceEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                    color: voiceEnabled ? 'var(--kb-on-accent)' : 'var(--kb-text)',
                   }}
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1333,6 +1336,7 @@ export default function Match({
               {user && (
                 <PushAlertToggle token={token} user={user} onUnauthorized={onLogout} />
               )}
+              <ThemeToggle />
             </div>
             {authLoading ? (
               <span
@@ -1430,7 +1434,10 @@ export default function Match({
             scorecard={scorecard}
             offlineSnapshotMeta={offlineSnapshotMeta}
           />
-          <WinProbBar winProbability={displayedMatch?.winProbability} />
+          <WinProbBar
+            winProbability={displayedMatch?.winProbability}
+            innings={displayedMatch?.state?.innings ?? displayedMatch?.innings ?? 1}
+          />
         </div>
 
         {displayedMatch?.source !== 'cricketdata' && displayedMatch?.id === 'demo' && (
@@ -1548,9 +1555,9 @@ export default function Match({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md"
         aria-label="Match sections"
         style={{
-          backgroundColor: 'rgba(10, 14, 26, 0.97)',
+          backgroundColor: 'var(--kb-nav-bg)',
           borderColor: 'var(--kb-border-strong)',
-          boxShadow: '0 -10px 28px -18px rgba(0, 0, 0, 0.85)',
+          boxShadow: 'var(--kb-nav-shadow)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
