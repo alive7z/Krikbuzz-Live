@@ -240,49 +240,102 @@ describe('Simulator (single writer, save-first, self-healing)', () => {
     expect(stored.cycle).toBe(2);
   });
 
+  function createFakeClock() {
+    let currentMs = 1_000_000;
+    let nextId = 1;
+    const pending = new Map(); // id -> { fn, delayMs, runAt }
+    const scheduledDelays = [];
+
+    return {
+      now: () => currentMs,
+      advance: (ms) => {
+        currentMs += ms;
+      },
+      pendingCount: () => pending.size,
+      scheduledDelays,
+      setTimeoutFn: (fn, delayMs) => {
+        const id = nextId++;
+        pending.set(id, { fn, delayMs, runAt: currentMs + delayMs });
+        scheduledDelays.push(delayMs);
+        return id;
+      },
+      clearTimeoutFn: (id) => {
+        pending.delete(id);
+      },
+      async runNext() {
+        if (pending.size === 0) return false;
+        const [id, task] = pending.entries().next().value;
+        pending.delete(id);
+        currentMs = task.runAt;
+        await task.fn();
+        return true;
+      },
+    };
+  }
+
   it('start() is idempotent and stop() cleans up the timer safely', async () => {
+    const clock = createFakeClock();
     const onBall = vi.fn();
     const sim = createSimulator({
       matchId: 'demo',
       intervalMs: 40,
       onBall,
+      now: clock.now,
+      setTimeoutFn: clock.setTimeoutFn,
+      clearTimeoutFn: clock.clearTimeoutFn,
     });
     await sim.init();
 
     sim.start();
     sim.start(); // second call must be a no-op
+    expect(clock.pendingCount()).toBe(1);
+    expect(clock.scheduledDelays).toEqual([40]);
 
-    await new Promise((resolve) => setTimeout(resolve, 110));
+    expect(await clock.runNext()).toBe(true);
+    expect(onBall).toHaveBeenCalledTimes(1);
+    expect(clock.pendingCount()).toBe(1);
+
     await sim.stop();
-
-    const countAtStop = onBall.mock.calls.length;
-    expect(countAtStop).toBeGreaterThanOrEqual(1);
+    expect(clock.pendingCount()).toBe(0);
 
     // Ensure no further bowls fire after stop()
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(onBall.mock.calls.length).toBe(countAtStop);
+    expect(await clock.runNext()).toBe(false);
+    expect(onBall).toHaveBeenCalledTimes(1);
   });
 
   it('supports random intervalMinMs/intervalMaxMs pacing without overlapping ticks', async () => {
-    const timestamps = [];
+    const clock = createFakeClock();
+    const startedAt = [];
     const sim = createSimulator({
       matchId: 'demo',
       intervalMinMs: 40,
       intervalMaxMs: 60,
       rng: () => 0.5, // deterministically picks 50ms
-      onBall: () => timestamps.push(Date.now()),
+      now: clock.now,
+      setTimeoutFn: clock.setTimeoutFn,
+      clearTimeoutFn: clock.clearTimeoutFn,
+      onBall: () => {
+        startedAt.push(clock.now());
+        // Simulate 20ms spent persisting/broadcasting inside tick 1 only.
+        if (startedAt.length === 1) {
+          clock.advance(20);
+        }
+      },
     });
     expect(sim.intervalMinMs).toBe(40);
     expect(sim.intervalMaxMs).toBe(60);
     await sim.init();
 
     sim.start();
-    await new Promise((resolve) => setTimeout(resolve, 190));
+    expect(clock.scheduledDelays).toEqual([50]);
+
+    await clock.runNext(); // fires at 1_000_050, advances 20ms -> schedules next in 30ms
+    await clock.runNext(); // fires at 1_000_100, elapsed 0ms -> schedules next in 50ms
+    await clock.runNext(); // fires at 1_000_150
     await sim.stop();
 
-    expect(timestamps.length).toBeGreaterThanOrEqual(2);
-    for (let i = 1; i < timestamps.length; i += 1) {
-      expect(timestamps[i] - timestamps[i - 1]).toBeGreaterThanOrEqual(35);
-    }
+    expect(clock.pendingCount()).toBe(0);
+    expect(clock.scheduledDelays).toEqual([50, 30, 50, 50]);
+    expect(startedAt).toEqual([1_000_050, 1_000_100, 1_000_150]);
   });
 });

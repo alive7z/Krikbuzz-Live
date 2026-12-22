@@ -25,6 +25,9 @@ export function createSimulator({
   onInningsEnd = null,
   onDuplicateKey = null,
   rng = Math.random,
+  now = Date.now,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
 } = {}) {
   const hasRange =
     Number.isFinite(intervalMinMs) &&
@@ -150,7 +153,7 @@ export function createSimulator({
     const hasExistingLock = typeof overLocks[lockKey] === 'number';
 
     if (lockedOver !== currentOver || !hasExistingLock) {
-      const lockTs = hasExistingLock ? overLocks[lockKey] : Date.now();
+      const lockTs = hasExistingLock ? overLocks[lockKey] : now();
       const lockAt = new Date(lockTs);
       const nextOverLocks = hasExistingLock
         ? overLocks
@@ -182,7 +185,7 @@ export function createSimulator({
     }
 
     const seq = lastSeq + 1;
-    const ts = Date.now();
+    const ts = now();
     const createdAt = new Date(ts);
     const event = overrideEvent ?? generateNextBallEvent(state, rng);
 
@@ -204,7 +207,7 @@ export function createSimulator({
         needsResync = true;
         running = false;
         if (timer) {
-          clearTimeout(timer);
+          clearTimeoutFn(timer);
           timer = null;
         }
         try {
@@ -344,11 +347,11 @@ export function createSimulator({
 
   function scheduleNext(delayMs = pickNextIntervalMs()) {
     if (stopped || !running) return;
-    timer = setTimeout(async () => {
+    timer = setTimeoutFn(async () => {
       timer = null;
       if (stopped || !running) return;
 
-      const startedAt = Date.now();
+      const startedAt = now();
       try {
         await bowlOnce();
       } catch (err) {
@@ -356,7 +359,7 @@ export function createSimulator({
       }
 
       // Time the next ball from when the current one STARTED (never overlapping).
-      const elapsed = Date.now() - startedAt;
+      const elapsed = now() - startedAt;
       const delay = Math.max(0, pickNextIntervalMs() - elapsed);
       scheduleNext(delay);
     }, delayMs);
@@ -373,7 +376,7 @@ export function createSimulator({
     stopped = true;
     running = false;
     if (timer) {
-      clearTimeout(timer);
+      clearTimeoutFn(timer);
       timer = null;
     }
     await queue.catch(() => {});
