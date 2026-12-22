@@ -48,8 +48,8 @@ function getBallIntervalRange() {
     }
   }
 
-  // Default 8–15s simulated live pace (keeps 6-ball AI commentary ~60–90s apart).
-  return { intervalMinMs: 8000, intervalMaxMs: 15000 };
+  // Default 2.5s simulated live pace.
+  return { intervalMinMs: 2500, intervalMaxMs: 2500 };
 }
 
 function parseTrustProxy(raw) {
@@ -302,7 +302,14 @@ async function start() {
       trustProxy,
     });
     const server = http.createServer(app);
-    hub = createWsHub({ server });
+    hub = createWsHub({
+      server,
+      onReaction: (matchId, type) => {
+        if (matchId === 'demo') {
+          reactionBatcher.add(matchId, type);
+        }
+      },
+    });
     app.locals.hub = hub;
 
     if (isCluster) {
