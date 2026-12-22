@@ -430,7 +430,7 @@ export default function Ask({
 
       {/* Scrollable Q&A list */}
       <div
-        className="overflow-y-auto space-y-[var(--kb-space-3)] pr-1"
+        className="overflow-y-auto kb-dark-scroll space-y-[var(--kb-space-3)] pr-1"
         style={{ minHeight: '8rem', maxHeight: '20rem' }}
         aria-live="polite"
       >
