@@ -1,9 +1,12 @@
 // Usage: node loadtest.mjs wss://your-domain [durationMs=60000]
+// Tests 50 concurrent WebSocket clients, including mid-run disconnect + ?since= replay.
 // Note: min and worst latency depend on both computers' clocks being synced.
 // A negative min value signals clock skew between this machine and the server.
 import WebSocket from 'ws';
 
 const CLIENT_COUNT = 50;
+const RECONNECT_COUNT = 25;
+const RECONNECT_GAP_MS = 3_500;
 const rawBaseUrl = process.argv[2];
 const rawDuration = process.argv[3];
 
@@ -19,7 +22,7 @@ if (!Number.isFinite(durationMs) || durationMs <= 0) {
 }
 
 const baseUrl = rawBaseUrl.replace(/\/+$/, '');
-const wsUrl = `${baseUrl}/ws?matchId=demo`;
+const reconnectAtMs = Math.min(Math.floor(durationMs * 0.35), 10_000);
 
 let got = 0;
 let min = Infinity;
@@ -28,17 +31,24 @@ let gaps = 0;
 let duplicates = 0;
 let errors = 0;
 let openCount = 0;
+let reconnected = 0;
+let replayed = 0;
 
-const sockets = [];
+const states = [];
+let shuttingDown = false;
 
-for (let i = 0; i < CLIENT_COUNT; i++) {
-  const ws = new WebSocket(wsUrl);
-  let last = null;
+function openClient(state, sinceSeq = null) {
+  const qs = sinceSeq === null ? 'matchId=demo' : `matchId=demo&since=${sinceSeq}`;
+  const ws = new WebSocket(`${baseUrl}/ws?${qs}`);
   let countedOpen = false;
+  state.ws = ws;
 
   ws.on('open', () => {
     countedOpen = true;
     openCount += 1;
+    if (sinceSeq !== null) {
+      reconnected += 1;
+    }
   });
 
   ws.on('close', () => {
@@ -49,7 +59,9 @@ for (let i = 0; i < CLIENT_COUNT; i++) {
   });
 
   ws.on('error', () => {
-    errors += 1;
+    if (!shuttingDown) {
+      errors += 1;
+    }
   });
 
   ws.on('message', (data) => {
@@ -68,22 +80,63 @@ for (let i = 0; i < CLIENT_COUNT; i++) {
     min = Math.min(min, delay);
     worst = Math.max(worst, delay);
 
-    if (last !== null) {
-      if (m.seq <= last) {
+    if (sinceSeq !== null && state.replaying && m.seq > sinceSeq) {
+      replayed += 1;
+    }
+
+    if (state.last !== null) {
+      if (m.seq <= state.last) {
         duplicates += 1;
         return;
       }
-      if (m.seq !== last + 1) {
+      if (m.seq !== state.last + 1) {
         gaps += 1;
       }
     }
-    last = m.seq;
+    state.last = m.seq;
   });
-
-  sockets.push(ws);
 }
 
+for (let i = 0; i < CLIENT_COUNT; i += 1) {
+  const state = {
+    index: i,
+    last: null,
+    replaying: false,
+    ws: null,
+    reconnectTimer: null,
+  };
+  states.push(state);
+  openClient(state, null);
+}
+
+// Disconnect half the clients mid-run, wait RECONNECT_GAP_MS, then reconnect with ?since=.
+const disconnectTimer = setTimeout(() => {
+  if (shuttingDown) return;
+  for (let i = 0; i < RECONNECT_COUNT; i += 1) {
+    const state = states[i];
+    if (state.last === null || !state.ws) continue;
+    const savedSeq = state.last;
+    state.replaying = true;
+    try {
+      state.ws.close();
+    } catch {
+      // Ignore already-closed socket.
+    }
+    state.reconnectTimer = setTimeout(() => {
+      if (!shuttingDown) {
+        openClient(state, savedSeq);
+      }
+    }, RECONNECT_GAP_MS);
+  }
+}, reconnectAtMs);
+
 setTimeout(() => {
+  shuttingDown = true;
+  clearTimeout(disconnectTimer);
+  for (const state of states) {
+    if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+  }
+
   const summary = {
     got,
     min: got === 0 ? null : min,
@@ -92,19 +145,21 @@ setTimeout(() => {
     duplicates,
     errors,
     openCount,
+    reconnected,
+    replayed,
   };
 
   console.log(summary);
 
-  for (const ws of sockets) {
+  for (const state of states) {
     try {
-      ws.close();
-      ws.terminate();
+      state.ws?.close();
+      state.ws?.terminate();
     } catch {
       // Ignore already-closed sockets during shutdown.
     }
   }
 
-  const failed = got === 0 || gaps > 0 || duplicates > 0 || errors > 0;
+  const failed = got === 0 || gaps > 0 || duplicates > 0 || errors > 0 || reconnected === 0;
   process.exit(failed ? 1 : 0);
 }, durationMs);
