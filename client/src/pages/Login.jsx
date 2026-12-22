@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function Login({
   initialMode = 'login',
@@ -65,8 +66,7 @@ export default function Login({
     <div
       className="min-h-screen flex flex-col justify-center items-center px-[var(--kb-space-4)] py-[var(--kb-space-8)]"
       style={{
-        background:
-          'radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.2), transparent 45%), radial-gradient(circle at 86% 12%, rgba(236, 72, 153, 0.14), transparent 42%), var(--kb-bg)',
+        background: 'var(--kb-login-bg)',
       }}
     >
       <div className="w-full max-w-md kb-panel-enter">
@@ -92,12 +92,15 @@ export default function Login({
             Back to match
           </button>
 
-          <span
-            className="text-sm font-bold tracking-tight"
-            style={{ color: 'var(--kb-text)' }}
-          >
-            Krikbuzz Live
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className="text-sm font-bold tracking-tight"
+              style={{ color: 'var(--kb-text)' }}
+            >
+              Krikbuzz Live
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
 
         <section
