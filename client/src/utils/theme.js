@@ -3,7 +3,7 @@ export const DEFAULT_THEME = 'dark';
 
 export const THEME_META_COLORS = {
   light: '#f5f7fb',
-  dark: '#070a12',
+  dark: '#050a12',
 };
 
 export function normalizeTheme(value) {
