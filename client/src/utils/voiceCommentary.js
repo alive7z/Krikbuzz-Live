@@ -8,6 +8,8 @@ let activeAbortController = null;
 let activeAudio = null;
 let activeObjectUrl = null;
 let playbackToken = 0;
+let isPlayingOrFetching = false;
+let pendingLatest = null; // Single-slot queue: skips intermediate balls, keeps only the latest.
 
 export function isVoiceCommentarySupported(win = typeof window !== 'undefined' ? window : undefined) {
   return Boolean(win && typeof win.Audio === 'function');
@@ -66,6 +68,8 @@ function releaseActiveAudio() {
 
 export function stopVoiceCommentary() {
   playbackToken += 1;
+  pendingLatest = null;
+  isPlayingOrFetching = false;
   if (activeAbortController) {
     try {
       activeAbortController.abort();
@@ -75,6 +79,76 @@ export function stopVoiceCommentary() {
     activeAbortController = null;
   }
   releaseActiveAudio();
+}
+
+function finishAndPlayNext(myToken) {
+  if (myToken !== playbackToken) return;
+  releaseActiveAudio();
+  activeAbortController = null;
+  isPlayingOrFetching = false;
+
+  if (pendingLatest) {
+    const next = pendingLatest;
+    pendingLatest = null;
+    startPlayback(next.text, next.lang, next.token);
+  }
+}
+
+function startPlayback(text, lang, token) {
+  isPlayingOrFetching = true;
+  playbackToken += 1;
+  const myToken = playbackToken;
+
+  const controller = new AbortController();
+  activeAbortController = controller;
+
+  void (async () => {
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ text, lang }),
+        signal: controller.signal,
+      });
+
+      if (myToken !== playbackToken) return;
+      if (!res.ok) {
+        finishAndPlayNext(myToken);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (myToken !== playbackToken) return;
+      if (!blob || blob.size === 0) {
+        finishAndPlayNext(myToken);
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const audio = new window.Audio(objectUrl);
+      activeObjectUrl = objectUrl;
+      activeAudio = audio;
+
+      audio.onended = () => {
+        finishAndPlayNext(myToken);
+      };
+      audio.onerror = () => {
+        finishAndPlayNext(myToken);
+      };
+
+      await audio.play();
+    } catch (err) {
+      if (myToken !== playbackToken || err?.name === 'AbortError') return;
+      finishAndPlayNext(myToken);
+    } finally {
+      if (activeAbortController === controller) {
+        activeAbortController = null;
+      }
+    }
+  })();
 }
 
 export function speakCommentaryLine(rawText, { lang = 'en', token = null } = {}) {
@@ -91,56 +165,13 @@ export function speakCommentaryLine(rawText, { lang = 'en', token = null } = {})
     const text = formatVoiceLine(rawText, MAX_VOICE_LENGTH);
     if (!text) return false;
 
-    stopVoiceCommentary();
-    const myToken = playbackToken;
+    // Never cut off the ball currently playing: keep only the latest ball queued.
+    if (isPlayingOrFetching) {
+      pendingLatest = { text, lang, token };
+      return true;
+    }
 
-    const controller = new AbortController();
-    activeAbortController = controller;
-
-    void (async () => {
-      try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ text, lang }),
-          signal: controller.signal,
-        });
-
-        if (myToken !== playbackToken || !res.ok) return;
-
-        const blob = await res.blob();
-        if (myToken !== playbackToken || !blob || blob.size === 0) return;
-
-        const objectUrl = URL.createObjectURL(blob);
-        const audio = new window.Audio(objectUrl);
-        activeObjectUrl = objectUrl;
-        activeAudio = audio;
-
-        audio.onended = () => {
-          if (myToken === playbackToken) {
-            releaseActiveAudio();
-          }
-        };
-        audio.onerror = () => {
-          if (myToken === playbackToken) {
-            releaseActiveAudio();
-          }
-        };
-
-        await audio.play();
-      } catch (err) {
-        if (myToken !== playbackToken || err?.name === 'AbortError') return;
-        releaseActiveAudio();
-      } finally {
-        if (activeAbortController === controller) {
-          activeAbortController = null;
-        }
-      }
-    })();
-
+    startPlayback(text, lang, token);
     return true;
   } catch {
     return false;
