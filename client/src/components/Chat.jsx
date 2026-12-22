@@ -26,10 +26,13 @@ export default function Chat({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
-  const listEndRef = useRef(null);
+  const listRef = useRef(null);
 
+  // Scroll only the inner chat list — never scrollIntoView (which jumps the whole page).
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const el = listRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
   const remaining = MAX_MESSAGE_LENGTH - text.length;
@@ -136,7 +139,8 @@ export default function Chat({
       )}
 
       <div
-        className="overflow-y-auto space-y-[var(--kb-space-2)] pr-1"
+        ref={listRef}
+        className="overflow-y-auto kb-dark-scroll space-y-[var(--kb-space-2)] pr-1"
         style={{ minHeight: '12rem', maxHeight: '22rem' }}
         aria-live="polite"
         aria-label="Fan chat messages"
@@ -223,7 +227,6 @@ export default function Chat({
             })}
           </ul>
         )}
-        <div ref={listEndRef} />
       </div>
 
       {/* Composer or login CTA */}
