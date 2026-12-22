@@ -89,7 +89,7 @@ export function createApp({
     res.json({ status: 'ok' });
   });
   app.use('/api/status', createStatusRouter());
-  app.use('/api/tts', createTtsRouter(ttsOptions));
+  app.use('/api/tts', createTtsRouter({ ...(ttsOptions ?? {}), requireAuth }));
 
   app.use(
     '/api/live-scores',
