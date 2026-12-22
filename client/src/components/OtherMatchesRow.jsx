@@ -228,7 +228,7 @@ export default function OtherMatchesRow({
                     cursor: 'pointer',
                     color: 'var(--kb-text)',
                     borderColor: isSelected ? 'var(--kb-focus)' : 'var(--kb-border)',
-                    boxShadow: isSelected ? '0 0 0 1px rgba(96, 165, 250, 0.35)' : 'none',
+                    boxShadow: isSelected ? '0 0 0 1px var(--kb-bat-border)' : 'none',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2 w-full">
@@ -315,12 +315,12 @@ export default function OtherMatchesRow({
                 aria-label="Scroll matches left"
                 className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full kb-focusable absolute left-2 top-1/2 -translate-y-1/2 z-10"
                 style={{
-                  backgroundColor: 'rgba(13, 18, 32, 0.92)',
+                  backgroundColor: 'var(--kb-control-bg)',
                   border: '1px solid var(--kb-border-strong)',
                   color: 'var(--kb-text)',
                   opacity: canScrollLeft ? 1 : 0.35,
                   cursor: canScrollLeft ? 'pointer' : 'not-allowed',
-                  boxShadow: '0 8px 20px -8px rgba(0, 0, 0, 0.8)',
+                  boxShadow: 'var(--kb-control-shadow)',
                 }}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -335,12 +335,12 @@ export default function OtherMatchesRow({
                 aria-label="Scroll matches right"
                 className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full kb-focusable absolute right-2 top-1/2 -translate-y-1/2 z-10"
                 style={{
-                  backgroundColor: 'rgba(13, 18, 32, 0.92)',
+                  backgroundColor: 'var(--kb-control-bg)',
                   border: '1px solid var(--kb-border-strong)',
                   color: 'var(--kb-text)',
                   opacity: canScrollRight ? 1 : 0.35,
                   cursor: canScrollRight ? 'pointer' : 'not-allowed',
-                  boxShadow: '0 8px 20px -8px rgba(0, 0, 0, 0.8)',
+                  boxShadow: 'var(--kb-control-shadow)',
                 }}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -355,7 +355,7 @@ export default function OtherMatchesRow({
       {selectedMatch && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-[var(--kb-space-4)]"
-          style={{ backgroundColor: 'rgba(2, 6, 23, 0.78)' }}
+          style={{ backgroundColor: 'var(--kb-scrim)' }}
           onClick={() => setSelectedMatch(null)}
         >
           <div
