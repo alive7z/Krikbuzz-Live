@@ -255,7 +255,7 @@ export default function Scoreboard({
                 />
                 DEMO LIVE
               </span>
-              <span className="kb-status-pill">Simulated</span>
+              <span className="kb-status-pill">Simulated demo</span>
             </>
           ) : matchLive ? (
             <span className="kb-live-badge">
