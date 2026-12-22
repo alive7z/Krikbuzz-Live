@@ -1,4 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+const FORMAT_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 't20', label: 'T20' },
+  { key: 'odi', label: 'ODI' },
+  { key: 'test', label: 'Test' },
+];
+
+const FORMAT_ORDER = { t20: 0, odi: 1, test: 2, other: 3 };
+
+function getFormatGroup(matchType) {
+  const t = String(matchType ?? '').toLowerCase();
+  if (t.includes('t20')) return 't20';
+  if (t.includes('odi')) return 'odi';
+  if (t.includes('test')) return 'test';
+  return 'other';
+}
 
 function formatUpdatedAgo(updatedAt) {
   if (!updatedAt) return '';
@@ -19,13 +36,19 @@ function getMatchPhase(match) {
   return { label: 'Final', isLive: false };
 }
 
-function sortLiveFirst(matches) {
-  const rank = (m) => {
+function sortGroupedLiveFirst(matches) {
+  const phaseRank = (m) => {
     if (m.matchStarted && !m.matchEnded) return 0;
     if (!m.matchStarted && !m.matchEnded) return 1;
     return 2;
   };
-  return [...matches].sort((a, b) => rank(a) - rank(b));
+  return [...matches].sort((a, b) => {
+    const fmtDiff =
+      (FORMAT_ORDER[getFormatGroup(a.matchType)] ?? 3) -
+      (FORMAT_ORDER[getFormatGroup(b.matchType)] ?? 3);
+    if (fmtDiff !== 0) return fmtDiff;
+    return phaseRank(a) - phaseRank(b);
+  });
 }
 
 function formatDateTime(raw) {
@@ -49,11 +72,37 @@ export default function OtherMatchesRow({
   onBackToDemo = null,
 }) {
   const [selectedMatch, setSelectedMatch] = useState(null);
+  const [formatFilter, setFormatFilter] = useState('all');
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const rowRef = useRef(null);
   const updatedLabel = formatUpdatedAgo(updatedAt);
-  const sortedMatches = sortLiveFirst(matches);
+
+  const formatCounts = useMemo(() => {
+    const counts = { all: matches.length, t20: 0, odi: 0, test: 0 };
+    for (const m of matches) {
+      const grp = getFormatGroup(m.matchType);
+      if (grp === 't20' || grp === 'odi' || grp === 'test') {
+        counts[grp] += 1;
+      }
+    }
+    return counts;
+  }, [matches]);
+
+  const sortedMatches = useMemo(() => {
+    const subset =
+      formatFilter === 'all'
+        ? matches
+        : matches.filter((m) => getFormatGroup(m.matchType) === formatFilter);
+    return sortGroupedLiveFirst(subset);
+  }, [matches, formatFilter]);
+
+  function handleFormatChange(nextKey) {
+    setFormatFilter(nextKey);
+    if (rowRef.current) {
+      rowRef.current.scrollLeft = 0;
+    }
+  }
 
   const updateScrollButtons = useCallback(() => {
     const el = rowRef.current;
@@ -171,7 +220,54 @@ export default function OtherMatchesRow({
         )}
       </div>
 
-      {loading && sortedMatches.length === 0 ? (
+      {matches.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter real matches by format"
+          className="flex items-center gap-1.5 overflow-x-auto kb-no-scrollbar px-0.5 pb-0.5"
+        >
+          {FORMAT_TABS.map((tab) => {
+            const active = formatFilter === tab.key;
+            const count = formatCounts[tab.key] ?? 0;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleFormatChange(tab.key)}
+                className="kb-focusable shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap"
+                style={{
+                  minHeight: '2rem',
+                  border: active
+                    ? '1px solid transparent'
+                    : '1px solid var(--kb-border-strong)',
+                  backgroundImage: active ? 'var(--kb-accent-gradient)' : 'none',
+                  backgroundColor: active ? 'transparent' : 'var(--kb-card)',
+                  color: active ? 'var(--kb-on-accent)' : 'var(--kb-text-secondary)',
+                  cursor: 'pointer',
+                  transition: 'all var(--kb-transition-fast)',
+                }}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className="inline-flex items-center justify-center min-w-[1.1rem] px-1 rounded-full text-[10px] font-bold"
+                  style={{
+                    backgroundColor: active
+                      ? 'var(--kb-badge-on-gradient-bg)'
+                      : 'var(--kb-skeleton)',
+                    color: active ? 'var(--kb-on-accent)' : 'var(--kb-text)',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {loading && matches.length === 0 ? (
         <div
           className="flex gap-[var(--kb-space-3)] overflow-x-auto kb-no-scrollbar pb-3 animate-pulse"
           aria-busy="true"
@@ -189,7 +285,9 @@ export default function OtherMatchesRow({
           className="kb-surface-card px-[var(--kb-space-4)] py-[var(--kb-space-3)] text-xs"
           style={{ color: 'var(--kb-text-muted)' }}
         >
-          No other live matches right now.
+          {formatFilter === 'all'
+            ? 'No other live matches right now.'
+            : `No ${formatFilter.toUpperCase()} matches right now.`}
         </div>
       ) : (
         <div className="relative">
