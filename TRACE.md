@@ -14,4 +14,5 @@ Maps each competition requirement to its spec test suite in `server/test/spec/` 
 | **G2** Summary (highlights over 100 seeded innings, number check, template fallback) | `server/test/spec/g2-summary.test.js` | **114** | Passing |
 | **M7** UI states, keyboard & accessibility (`360px` & `1190px`) | `server/test/spec/m7-ui.test.js` | **62** | Passing |
 | **G1** Two instances, failover & cross-instance delivery | `server/test/spec/g1-cluster.test.js` | **62** | Passing |
-| **Bonus** Voice, service worker never caching `/api`, push validation & limits | `server/test/spec/bonus.test.js` | — | Pending |
+| **Bonus** Voice, service worker never caching `/api`, push validation & limits | `server/test/spec/bonus.test.js` | **62** | Passing |
+| **Total** (spec suites) | `server/test/spec/*.test.js` | **1,971** | Passing (45 files, 2,199 tests total in 23.26s) |
