@@ -165,7 +165,7 @@ export default function TelemetryDrawer({
           />
 
           <aside
-            className="relative z-10 w-full max-w-sm h-full overflow-y-auto border-l p-[var(--kb-space-5)] space-y-[var(--kb-space-4)]"
+            className="relative z-10 w-full max-w-sm h-full overflow-y-auto kb-dark-scroll border-l p-[var(--kb-space-5)] space-y-[var(--kb-space-4)]"
             style={{
               backgroundColor: 'var(--kb-bg-elevated)',
               borderColor: 'var(--kb-border-strong)',
