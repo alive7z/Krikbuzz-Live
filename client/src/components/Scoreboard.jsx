@@ -242,7 +242,7 @@ export default function Scoreboard({
               {offlineSnapshotMeta.isSimulated ? 'DEMO SNAPSHOT' : 'SAVED REAL SCORE'}
             </span>
           ) : matchEnded ? (
-            <span className="kb-status-pill">FINAL</span>
+            <span className="kb-status-pill">FINISHED</span>
           ) : matchUpcoming ? (
             <span className="kb-status-pill">UPCOMING</span>
           ) : matchLive && !isRealData ? (

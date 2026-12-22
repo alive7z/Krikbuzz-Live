@@ -33,7 +33,7 @@ function getMatchPhase(match) {
   if (!match.matchStarted && !match.matchEnded) {
     return { label: 'Upcoming', isLive: false };
   }
-  return { label: 'Final', isLive: false };
+  return { label: 'Finished', isLive: false };
 }
 
 function sortGroupedLiveFirst(matches) {
