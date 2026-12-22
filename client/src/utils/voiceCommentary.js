@@ -77,12 +77,13 @@ export function stopVoiceCommentary() {
   releaseActiveAudio();
 }
 
-export function speakCommentaryLine(rawText, { lang = 'en' } = {}) {
+export function speakCommentaryLine(rawText, { lang = 'en', token = null } = {}) {
   try {
     if (
       typeof window === 'undefined' ||
       typeof fetch !== 'function' ||
-      typeof window.Audio !== 'function'
+      typeof window.Audio !== 'function' ||
+      !token
     ) {
       return false;
     }
@@ -100,7 +101,10 @@ export function speakCommentaryLine(rawText, { lang = 'en' } = {}) {
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ text, lang }),
           signal: controller.signal,
         });
@@ -143,9 +147,9 @@ export function speakCommentaryLine(rawText, { lang = 'en' } = {}) {
   }
 }
 
-export function unlockVoiceCommentary({ lang = 'en' } = {}) {
+export function unlockVoiceCommentary({ lang = 'en', token = null } = {}) {
   return speakCommentaryLine(
     lang === 'hi' ? 'Voice commentary chalu hai.' : 'Voice commentary is live.',
-    { lang }
+    { lang, token }
   );
 }
