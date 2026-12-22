@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiUrl } from '../config.js';
 import {
   getSpeechRecognitionCtor,
   mapSpeechError,
@@ -115,7 +116,7 @@ export default function Ask({
       setQuestion(trimmed);
 
       try {
-        const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+        const res = await fetch(apiUrl(`/api/matches/${encodeURIComponent(matchId)}/ask`), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

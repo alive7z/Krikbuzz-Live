@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 export const REACTION_KEYS = ['four', 'six', 'wicket', 'fire'];
 
@@ -235,7 +236,7 @@ export default function ReactionBar({
     triggerPop(key);
 
     try {
-      const res = await fetch('/api/matches/demo/reactions', {
+      const res = await fetch(apiUrl('/api/matches/demo/reactions'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

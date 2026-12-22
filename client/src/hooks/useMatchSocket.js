@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { wsUrl } from '../config.js';
 import { computeReconnectDelay, getInitialSince } from '../utils/matchState.js';
 
 const FORWARDED_EVENTS = new Set([
@@ -122,10 +123,9 @@ export function useMatchSocket({
           ? lastSeqRef.current
           : getInitialSince(initialLastSeq);
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(
-        matchId
-      )}&since=${since}`;
+      const url = wsUrl(
+        `/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`
+      );
 
       setStatus(wasConnectedOnceRef.current ? 'reconnecting' : 'connecting');
       if (wasConnectedOnceRef.current) {

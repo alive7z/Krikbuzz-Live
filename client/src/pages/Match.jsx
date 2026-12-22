@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiUrl } from '../config.js';
 import Ask from '../components/Ask.jsx';
 import BallFeed from '../components/BallFeed.jsx';
 import Charts from '../components/Charts.jsx';
@@ -288,7 +289,7 @@ export default function Match({
   const fetchMatch = useCallback(async () => {
     setMatchError('');
     try {
-      const res = await fetch('/api/matches');
+      const res = await fetch(apiUrl('/api/matches'));
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw new Error(body?.error || 'Could not load match data.');
@@ -435,7 +436,7 @@ export default function Match({
         ? `?externalId=${encodeURIComponent(reqExternalId)}`
         : '';
       const res = await fetch(
-        `/api/matches/${encodeURIComponent(activeMatchId)}/scorecard${qs}`
+        apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/scorecard${qs}`)
       );
       if (!res.ok) return;
       const data = await res.json();
@@ -457,7 +458,7 @@ export default function Match({
         ? `?externalId=${encodeURIComponent(reqExternalId)}`
         : '';
       const res = await fetch(
-        `/api/matches/${encodeURIComponent(activeMatchId)}/analytics${qs}`
+        apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/analytics${qs}`)
       );
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -477,7 +478,7 @@ export default function Match({
 
   const fetchOtherMatches = useCallback(async () => {
     try {
-      const res = await fetch('/api/live-scores');
+      const res = await fetch(apiUrl('/api/live-scores'));
       if (!res.ok) return;
       const data = await res.json();
       setOtherMatches({
@@ -495,7 +496,7 @@ export default function Match({
     if (!activeMatchId) return;
     setLeaderboardError('');
     try {
-      const res = await fetch(`/api/matches/${encodeURIComponent(activeMatchId)}/leaderboard`);
+      const res = await fetch(apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/leaderboard`));
       if (!res.ok) {
         setLeaderboardError('Could not load leaderboard.');
         return;
@@ -520,7 +521,7 @@ export default function Match({
     const targetScope = scopeOverride ?? predictionScope;
     try {
       const res = await fetch(
-        `/api/matches/${encodeURIComponent(activeMatchId)}/predictions/me?scope=${encodeURIComponent(targetScope)}`,
+        apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/predictions/me?scope=${encodeURIComponent(targetScope)}`),
         {
           headers: { Authorization: `Bearer ${token}` },
         }
@@ -547,7 +548,7 @@ export default function Match({
     setChatError('');
     try {
       const res = await fetch(
-        `/api/matches/${encodeURIComponent(activeMatchId)}/chat?limit=50`
+        apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/chat?limit=50`)
       );
       if (!res.ok) {
         setChatError('Could not load recent chat messages.');
@@ -617,7 +618,7 @@ export default function Match({
         const params = new URLSearchParams({ full: 'true', innings: String(targetInn) });
         if (reqExternalId) params.set('externalId', reqExternalId);
         const res = await fetch(
-          `/api/matches/${encodeURIComponent(activeMatchId)}/scorecard?${params.toString()}`
+          apiUrl(`/api/matches/${encodeURIComponent(activeMatchId)}/scorecard?${params.toString()}`)
         );
         if (!res.ok) {
           const body = await res.json().catch(() => null);

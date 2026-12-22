@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -68,7 +69,7 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
 
     async function checkState() {
       try {
-        const res = await fetch('/api/push/public-key');
+        const res = await fetch(apiUrl('/api/push/public-key'));
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
@@ -111,7 +112,7 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
       const existing = await reg.pushManager.getSubscription();
 
       if (subscribed && existing) {
-        const res = await fetch('/api/push/unsubscribe', {
+        const res = await fetch(apiUrl('/api/push/unsubscribe'), {
           method: 'DELETE',
           headers: {
             'Content-Type': 'application/json',
@@ -144,7 +145,7 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
         }));
 
       const json = sub.toJSON();
-      const res = await fetch('/api/push/subscribe', {
+      const res = await fetch(apiUrl('/api/push/subscribe'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

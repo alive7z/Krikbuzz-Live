@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 const POLL_INTERVAL_MS = 5_000;
 
@@ -62,7 +63,7 @@ export default function TelemetryDrawer({
   const fetchStatus = useCallback(async () => {
     const startTs = Date.now();
     try {
-      const res = await fetch('/api/status');
+      const res = await fetch(apiUrl('/api/status'));
       const endTs = Date.now();
       if (!res.ok) {
         setError('Status unavailable');

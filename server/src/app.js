@@ -17,6 +17,45 @@ import { createTtsRouter } from './routes/tts.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 
+function parseAllowedOrigins(raw) {
+  if (!raw) return new Set();
+  return new Set(
+    String(raw)
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
+}
+
+function createCorsMiddleware(allowedOrigins) {
+  return function corsMiddleware(req, res, next) {
+    const origin = req.headers.origin;
+    if (!origin || allowedOrigins.size === 0) {
+      return next();
+    }
+
+    const normalized = String(origin).trim().replace(/\/+$/, '');
+    if (!allowedOrigins.has(normalized)) {
+      if (req.method === 'OPTIONS') {
+        return res.status(403).end();
+      }
+      return next();
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', normalized);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
+
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+
+    return next();
+  };
+}
+
 const DEFAULT_CLIENT_DIST = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../client/dist'
@@ -46,9 +85,11 @@ export function createApp({
   useDbLiveScores = false,
   trustProxy = 1,
   clientDistPath = DEFAULT_CLIENT_DIST,
+  clientOrigin = process.env.CLIENT_ORIGIN,
 } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ jwtSecret });
+  const allowedOrigins = parseAllowedOrigins(clientOrigin);
 
   app.locals.simulator = simulator;
   app.locals.cricketDataSync = cricketDataSync;
@@ -83,6 +124,7 @@ export function createApp({
   );
 
   app.set('trust proxy', trustProxy);
+  app.use(createCorsMiddleware(allowedOrigins));
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (req, res) => {

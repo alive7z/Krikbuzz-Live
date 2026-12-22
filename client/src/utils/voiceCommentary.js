@@ -1,6 +1,8 @@
 // Gemini AI TTS client player (strictly /api/tts — no Google Translate TTS, no browser TTS).
 // Keeps audio playback serialized (no overlapping voices) and cleans up object URLs & aborts cleanly.
 
+import { apiUrl } from '../config.js';
+
 export const VOICE_STORAGE_KEY = 'krikbuzz_voice_commentary';
 export const MAX_VOICE_LENGTH = 179;
 
@@ -104,7 +106,7 @@ function startPlayback(text, lang, token) {
 
   void (async () => {
     try {
-      const res = await fetch('/api/tts', {
+      const res = await fetch(apiUrl('/api/tts'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

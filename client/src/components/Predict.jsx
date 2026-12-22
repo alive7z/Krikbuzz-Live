@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
 
@@ -156,7 +157,7 @@ export default function Predict({
     try {
       const targetMatchId = match?.id;
       if (!targetMatchId) return;
-      const res = await fetch(`/api/matches/${encodeURIComponent(targetMatchId)}/predictions`, {
+      const res = await fetch(apiUrl(`/api/matches/${encodeURIComponent(targetMatchId)}/predictions`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

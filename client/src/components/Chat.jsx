@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 const MAX_MESSAGE_LENGTH = 280;
 const SHOW_COUNT_THRESHOLD = 220;
@@ -46,7 +47,7 @@ export default function Chat({
     setRetryable(false);
 
     try {
-      const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
+      const res = await fetch(apiUrl(`/api/matches/${encodeURIComponent(matchId)}/chat`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

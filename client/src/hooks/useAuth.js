@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiUrl } from '../config.js';
 
 const TOKEN_STORAGE_KEY = 'krikbuzz_token';
 
@@ -33,7 +34,7 @@ export function useAuth() {
 
     async function loadCurrentUser() {
       try {
-        const res = await fetch('/api/auth/me', {
+        const res = await fetch(apiUrl('/api/auth/me'), {
           headers: { Authorization: `Bearer ${token}` },
         });
 
@@ -70,7 +71,7 @@ export function useAuth() {
 
   const authenticate = useCallback(async (endpoint, payload) => {
     setAuthError('');
-    const res = await fetch(endpoint, {
+    const res = await fetch(apiUrl(endpoint), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
