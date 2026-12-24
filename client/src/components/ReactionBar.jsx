@@ -17,6 +17,7 @@ const REACTION_META = [
     border: 'var(--kb-four-border)',
     color: 'var(--kb-four-text)',
     bubbleBg: 'var(--kb-accent-blue)',
+    shadow: '0 6px 16px -10px var(--kb-four-border)',
   },
   {
     key: 'six',
@@ -28,6 +29,7 @@ const REACTION_META = [
     border: 'transparent',
     color: 'var(--kb-on-accent)',
     bubbleBg: 'var(--kb-accent-gradient)',
+    shadow: 'var(--kb-accent-glow)',
   },
   {
     key: 'wicket',
@@ -38,6 +40,7 @@ const REACTION_META = [
     border: 'var(--kb-wicket-border)',
     color: 'var(--kb-wicket-red)',
     bubbleBg: 'var(--kb-live-red-dark)',
+    shadow: '0 6px 16px -10px var(--kb-wicket-border)',
   },
   {
     key: 'fire',
@@ -48,6 +51,7 @@ const REACTION_META = [
     border: 'var(--kb-fire-border)',
     color: 'var(--kb-text)',
     bubbleBg: 'var(--kb-fire-bubble)',
+    shadow: '0 6px 16px -10px var(--kb-fire-border)',
   },
 ];
 
@@ -67,7 +71,6 @@ export default function ReactionBar({
   onOpenAuth,
   onLogout,
 }) {
-  const [counts, setCounts] = useState({ four: 0, six: 0, wicket: 0, fire: 0 });
   const [popped, setPopped] = useState({});
   const [bubbles, setBubbles] = useState([]);
   const [showLoginHint, setShowLoginHint] = useState(false);
@@ -76,7 +79,6 @@ export default function ReactionBar({
 
   const timersRef = useRef(new Set());
   const bubbleIdRef = useRef(0);
-  const awaitingEchoRef = useRef({ four: 0, six: 0, wicket: 0, fire: 0 });
   const lastBurstIdRef = useRef(0);
   const cooldownTimerRef = useRef(null);
 
@@ -184,37 +186,17 @@ export default function ReactionBar({
     }, BUBBLE_DURATION_MS);
   }
 
-  // Handle incoming batched WS "reactions" bursts.
+  // Handle incoming batched WS "reactions" bursts (ephemeral pop + bubbles, no stored counts).
   useEffect(() => {
     if (!reactionBurst || !reactionBurst.counts) return;
     if (reactionBurst.id === lastBurstIdRef.current) return;
     lastBurstIdRef.current = reactionBurst.id;
 
     const incoming = reactionBurst.counts;
-    const netAdd = { four: 0, six: 0, wicket: 0, fire: 0 };
-    let hasNetAdd = false;
-
     for (const key of REACTION_KEYS) {
       const n = Number(incoming[key] ?? 0);
-      if (!Number.isFinite(n) || n <= 0) continue;
-      const echoed = Math.min(awaitingEchoRef.current[key], n);
-      awaitingEchoRef.current[key] -= echoed;
-      const external = n - echoed;
-      if (external > 0) {
-        netAdd[key] = external;
-        hasNetAdd = true;
-      }
-    }
-
-    if (hasNetAdd) {
-      setCounts((prev) => ({
-        four: prev.four + netAdd.four,
-        six: prev.six + netAdd.six,
-        wicket: prev.wicket + netAdd.wicket,
-        fire: prev.fire + netAdd.fire,
-      }));
-      for (const key of REACTION_KEYS) {
-        if (netAdd[key] > 0) triggerPop(key);
+      if (Number.isFinite(n) && n > 0) {
+        triggerPop(key);
       }
     }
 
@@ -230,9 +212,7 @@ export default function ReactionBar({
     }
     setShowLoginHint(false);
 
-    // Optimistic local pop + count bump.
-    awaitingEchoRef.current[key] += 1;
-    setCounts((prev) => ({ ...prev, [key]: prev[key] + 1 }));
+    // Immediate local pop feedback.
     triggerPop(key);
 
     try {
@@ -249,10 +229,6 @@ export default function ReactionBar({
         return;
       }
 
-      // Roll back optimistic count on rejection.
-      awaitingEchoRef.current[key] = Math.max(0, awaitingEchoRef.current[key] - 1);
-      setCounts((prev) => ({ ...prev, [key]: Math.max(0, prev[key] - 1) }));
-
       if (res.status === 401) {
         onLogout?.();
         return;
@@ -262,14 +238,13 @@ export default function ReactionBar({
         startCooldown(retryAfter);
       }
     } catch {
-      awaitingEchoRef.current[key] = Math.max(0, awaitingEchoRef.current[key] - 1);
-      setCounts((prev) => ({ ...prev, [key]: Math.max(0, prev[key] - 1) }));
+      // Ignore transient network errors; reactions are ephemeral.
     }
   }
 
   return (
     <div
-      className="relative kb-surface-card px-[var(--kb-space-3)] py-[var(--kb-space-2)] sm:px-[var(--kb-space-4)]"
+      className="relative kb-surface-card px-2.5 py-1.5 sm:px-3.5 sm:py-2"
       role="group"
       aria-label="Live fan reactions"
     >
@@ -288,10 +263,10 @@ export default function ReactionBar({
                 className="kb-reaction-bubble inline-flex items-center justify-center rounded-full text-xs font-extrabold shadow-lg"
                 style={{
                   left: `${b.leftPct}%`,
-                  width: '1.85rem',
-                  height: '1.85rem',
+                  width: '1.75rem',
+                  height: '1.75rem',
                   background: meta.bubbleBg,
-                  color: 'var(--kb-text)',
+                  color: 'var(--kb-on-accent)',
                 }}
               >
                 {meta.glyph}
@@ -301,10 +276,9 @@ export default function ReactionBar({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
-        <div className="grid grid-cols-4 gap-[var(--kb-space-2)] flex-1 min-w-0 sm:flex-none sm:flex">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3">
+        <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-2 flex-1 min-w-0">
           {REACTION_META.map((item) => {
-            const count = counts[item.key] ?? 0;
             const isPopping = Boolean(popped[item.key]);
             return (
               <button
@@ -313,69 +287,77 @@ export default function ReactionBar({
                 aria-label={item.ariaLabel}
                 onClick={() => handleReact(item.key)}
                 disabled={cooldownSeconds > 0}
-                className={`kb-focusable inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-4 text-sm font-bold hover:brightness-110 ${
+                className={`kb-focusable inline-flex items-center justify-center gap-1 rounded-lg px-2 sm:px-3 text-xs font-extrabold active:scale-95 hover:-translate-y-0.5 hover:brightness-110 ${
                   isPopping ? 'kb-reaction-pop' : ''
                 }`}
                 style={{
-                  minHeight: '2.5rem',
+                  minHeight: '2.1rem',
                   backgroundImage: item.isGradient ? item.surface : 'none',
                   backgroundColor: item.isGradient ? 'transparent' : item.surface,
                   border: `1px solid ${item.border}`,
                   color: item.color,
+                  boxShadow: item.shadow,
                   cursor: cooldownSeconds > 0 ? 'not-allowed' : 'pointer',
                   opacity: cooldownSeconds > 0 ? 0.65 : 1,
-                  transition: 'transform var(--kb-transition-fast), opacity var(--kb-transition-fast), filter var(--kb-transition-fast)',
+                  transition: 'transform var(--kb-transition-fast), opacity var(--kb-transition-fast), filter var(--kb-transition-fast), box-shadow var(--kb-transition-fast)',
                 }}
               >
-                <span aria-hidden="true">{item.glyph}</span>
-                {count > 0 && (
-                  <span
-                    className="text-xs font-semibold"
-                    style={{
-                      color: 'var(--kb-text)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {count}
-                  </span>
-                )}
+                <span className="text-sm leading-none" aria-hidden="true">
+                  {item.glyph}
+                </span>
+                <span className="hidden sm:inline text-[11px] font-bold tracking-tight opacity-90">
+                  {item.label}
+                </span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-[var(--kb-space-2)] min-h-[1.25rem]">
-          {showLoginHint && (!token || !user) ? (
-            <button
-              type="button"
-              onClick={() => onOpenAuth?.('login')}
-              className="kb-focusable text-xs font-semibold underline underline-offset-2"
-              style={{
-                color: 'var(--kb-focus)',
-                background: 'none',
-                border: 'none',
-                padding: '0.25rem 0.125rem',
-                cursor: 'pointer',
-              }}
-            >
-              Log in to react
-            </button>
-          ) : cooldownSeconds > 0 ? (
+        {(showLoginHint && (!token || !user)) || cooldownSeconds > 0 ? (
+          <div className="flex items-center justify-center sm:justify-end gap-[var(--kb-space-2)] shrink-0">
+            {showLoginHint && (!token || !user) ? (
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('login')}
+                className="kb-focusable inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold border"
+                style={{
+                  backgroundColor: 'var(--kb-bat-tint)',
+                  borderColor: 'var(--kb-bat-border)',
+                  color: 'var(--kb-bat-text)',
+                  cursor: 'pointer',
+                }}
+              >
+                Log in to react
+              </button>
+            ) : (
+              <span
+                className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold border"
+                style={{
+                  backgroundColor: 'var(--kb-notice-bg)',
+                  borderColor: 'var(--kb-notice-border)',
+                  color: 'var(--kb-notice-text)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                Wait {cooldownSeconds}s
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             <span
-              className="text-xs font-medium"
-              style={{ color: 'var(--kb-notice-text)', fontVariantNumeric: 'tabular-nums' }}
-            >
-              Wait {cooldownSeconds}s
-            </span>
-          ) : (
+              className="inline-block w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: 'var(--kb-status-ok)' }}
+              aria-hidden="true"
+            />
             <span
-              className="hidden sm:inline text-xs font-medium"
-              style={{ color: 'var(--kb-text-muted)' }}
+              className="text-xs font-semibold"
+              style={{ color: 'var(--kb-text-secondary)' }}
             >
               Live reactions
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
