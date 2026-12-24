@@ -10,9 +10,10 @@ A real-time T20 cricket companion built for fans who want live scores, ball-by-b
 
 ## Screenshots
 
-| Aurora Dark | Daylight Light |
-| :---: | :---: |
-| <img src="docs/screenshots/aurora-dark.png" alt="Krikbuzz Live mobile UI in Aurora dark theme" width="290" /> | <img src="docs/screenshots/daylight-light.png" alt="Krikbuzz Live mobile UI in Daylight light theme" width="290" /> |
+<p align="center">
+  <img src="docs/screenshots/themes-showcase.png" alt="Krikbuzz Live mobile UI in Aurora Dark and Daylight Light themes" width="720" />
+</p>
+<p align="center"><sub><b>Aurora Dark</b> &nbsp;·&nbsp; <b>Daylight Light</b></sub></p>
 
 ---
 
@@ -103,6 +104,7 @@ Run against `http://localhost:3000` (50 concurrent WebSocket clients, 25 dropped
 4. Natural `score` questions missed the Ask matcher, and thrown AI errors could bypass fallback handling.
 5. `simulator.test.js` occasionally flaked under parallel CPU load until rewritten with an injected clock.
 6. The leaderboard table clipped the `POINTS` column on narrow screens; rebuilt as responsive rounded grid rows.
+7. During rolling deploys in single-instance mode, overlapping containers hitting `E11000` halted the demo simulator; single mode now auto-resyncs from the latest DB `seq` and keeps bowling.
 
 ---
 
@@ -113,7 +115,7 @@ Run against `http://localhost:3000` (50 concurrent WebSocket clients, 25 dropped
 | `GET /api/health` | Public | Liveness probe (`{"status":"ok"}`) |
 | `GET /api/status` | Public | Non-sensitive operational telemetry (2 s cached; zero keys/URIs/PII) |
 | `POST /api/auth/signup` · `/login` | Public | Returns `{ token, user }` (signup always forces `role: "fan"`) |
-| `GET /api/auth/me` | JWT | Current authenticated user |
+| `GET /api/auth/me` · `PATCH` | JWT | Current authenticated user / update display name (1–40 chars) |
 | `GET /api/matches` | Public | Simulated match list with `"demo"` first, live score & win probability |
 | `GET /api/live-scores` | Public | Cached read-only CricketData matches (`ExternalCache`) |
 | `GET /api/matches/:id/balls?since=` | Public | Streamed balls after `seq` (no cap, excludes `kind: "snapshot"`) |
