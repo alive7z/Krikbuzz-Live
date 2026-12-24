@@ -1,3 +1,4 @@
+// Creates or promotes the admin account from ADMIN_EMAIL and ADMIN_PASSWORD.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';

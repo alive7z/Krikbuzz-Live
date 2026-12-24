@@ -1,3 +1,4 @@
+// Stores cached read-only real matches from CricketData separately from demo.
 import mongoose from 'mongoose';
 
 const externalCacheSchema = new mongoose.Schema(

@@ -1,3 +1,4 @@
+// Quick CLI check to test configured AI providers (Gemini / Groq).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';

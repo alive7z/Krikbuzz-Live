@@ -1,3 +1,4 @@
+// Fan chat message stored per match.
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema({

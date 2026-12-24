@@ -1,3 +1,4 @@
+// Generates a fresh VAPID keypair to paste into .env or Render env vars.
 import * as webPush from 'web-push';
 
 const keys = webPush.generateVAPIDKeys();

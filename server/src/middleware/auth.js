@@ -1,3 +1,4 @@
+// Verifies Bearer JWT tokens and attaches the user payload to req.user.
 import jwt from 'jsonwebtoken';
 
 export function createRequireAuth({ jwtSecret } = {}) {

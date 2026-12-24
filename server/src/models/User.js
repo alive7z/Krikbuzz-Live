@@ -1,3 +1,4 @@
+// User account with hashed password and server-controlled role (fan or admin).
 import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema(

@@ -1,3 +1,4 @@
+// Browser Web Push subscription saved for a signed-in user.
 import mongoose from 'mongoose';
 
 const pushSubscriptionSchema = new mongoose.Schema({
