@@ -418,6 +418,26 @@ a {
   background-color: var(--kb-card-hover);
   border-color: var(--kb-text-secondary);
 }
+
+.kb-mobile-panel {
+  min-height: calc(100dvh - var(--kb-header-height) - var(--kb-bottom-nav-height) - 1.5rem);
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-mobile-panel > .kb-surface-card {
+  flex: 1 1 auto;
+}
+
+.kb-mobile-panel > div:not(.kb-surface-card) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-mobile-panel > div:not(.kb-surface-card) > .kb-surface-card:last-child {
+  flex: 1 1 auto;
+}
 }
 
 .kb-input {

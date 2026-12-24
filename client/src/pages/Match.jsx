@@ -178,6 +178,7 @@ export default function Match({
   const headerRef = useRef(null);
   const desktopSubTabsAnchorRef = useRef(null);
   const mobileSubTabsAnchorRef = useRef(null);
+  const mobilePanelAnchorRef = useRef(null);
   const [scorecard, setScorecard] = useState(null);
   const [fullScorecard, setFullScorecard] = useState(null);
   const [loadingFullScorecard, setLoadingFullScorecard] = useState(false);
@@ -1215,6 +1216,32 @@ export default function Match({
     );
   }
 
+  function scrollToMobilePanel() {
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      const anchorEl = mobilePanelAnchorRef.current;
+      if (!anchorEl) return;
+      const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 60;
+      const targetTop = Math.max(
+        0,
+        anchorEl.getBoundingClientRect().top + window.scrollY - headerHeight - 8
+      );
+      window.scrollTo({
+        top: targetTop,
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    });
+  }
+
+  function handleSelectMobileTab(tabId) {
+    if (tabId !== currentTab.id) {
+      onTabChange(tabId);
+    }
+    scrollToMobilePanel();
+  }
+
   function handleSelectLiveSubTab(nextTabId) {
     if (nextTabId === liveSubTab) return;
     setLiveSubTab(nextTabId);
@@ -1287,7 +1314,7 @@ export default function Match({
 
         <div
           key={liveSubTab}
-          className="kb-commentary-fade mt-[var(--kb-space-2)] space-y-[var(--kb-space-4)] min-w-0 min-h-[60dvh]"
+          className="kb-commentary-fade mt-[var(--kb-space-2)] space-y-[var(--kb-space-4)] min-w-0 min-h-[calc(100dvh-var(--kb-header-height)-var(--kb-bottom-nav-height)-6rem)] lg:min-h-[34rem]"
         >
         {liveSubTab === 'feed' && (
           <>
@@ -2104,7 +2131,7 @@ export default function Match({
               role="tabpanel"
               id={`desktop-panel-${desktopSideTabId}`}
               aria-labelledby={`tab-desktop-${desktopSideTabId}`}
-              className="kb-panel-enter"
+              className="kb-panel-enter min-h-[34rem]"
             >
               {renderSidePanel(desktopSideTabId)}
             </section>
@@ -2112,15 +2139,17 @@ export default function Match({
         </div>
 
         {/* Mobile / Tablet (< 1024px): Single-column active tab panel */}
-        <section
-          key={currentTab.id}
-          role="tabpanel"
-          id={`panel-${currentTab.id}`}
-          aria-labelledby={`tab-mobile-${currentTab.id}`}
-          className="lg:hidden kb-panel-enter"
-        >
-          {currentTab.id === 'live' ? renderFeedColumn(mobileSubTabsAnchorRef) : renderSidePanel(currentTab.id)}
-        </section>
+        <div ref={mobilePanelAnchorRef} className="lg:hidden">
+          <section
+            key={currentTab.id}
+            role="tabpanel"
+            id={`panel-${currentTab.id}`}
+            aria-labelledby={`tab-mobile-${currentTab.id}`}
+            className="lg:hidden kb-panel-enter kb-mobile-panel"
+          >
+            {currentTab.id === 'live' ? renderFeedColumn(mobileSubTabsAnchorRef) : renderSidePanel(currentTab.id)}
+          </section>
+        </div>
       </main>
 
       {/* Mobile / Tablet Bottom 5-Tab Bar */}
@@ -2154,7 +2183,7 @@ export default function Match({
                 aria-selected={isActive}
                 aria-controls={`panel-${tab.id}`}
                 tabIndex={isActive ? 0 : -1}
-                onClick={() => onTabChange(tab.id)}
+                onClick={() => handleSelectMobileTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, index, mobileTabRefs, MATCH_TABS)}
                 className={`kb-focusable flex flex-col items-center justify-center gap-[var(--kb-space-1)] py-[var(--kb-space-1)] px-[var(--kb-space-1)] text-[11px] font-semibold ${
                   isActive ? 'kb-tab-active' : 'kb-tab-idle'
