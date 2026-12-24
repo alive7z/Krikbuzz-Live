@@ -449,7 +449,7 @@ a {
 .kb-live-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--kb-space-2);
+  gap: 0.35rem;
   border-radius: var(--kb-radius-pill);
   background-color: var(--kb-live-red-dark);
   color: var(--kb-on-accent);
@@ -458,6 +458,14 @@ a {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: var(--kb-space-1) var(--kb-space-3);
+}
+
+.kb-live-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--kb-on-accent);
+  flex-shrink: 0;
 }
 
 .kb-wicket-text {
