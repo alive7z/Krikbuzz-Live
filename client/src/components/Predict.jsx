@@ -31,9 +31,9 @@ function getStatusBadge(pred) {
       return {
         text: '+3',
         style: {
-          backgroundColor: 'var(--kb-accent-blue)',
-          color: 'var(--kb-on-accent)',
-          border: '1px solid transparent',
+          backgroundColor: 'var(--kb-four-bg)',
+          color: 'var(--kb-four-text)',
+          border: '1px solid var(--kb-four-border)',
         },
       };
     }
