@@ -273,7 +273,7 @@ export default function ReactionBar({
       role="group"
       aria-label="Live fan reactions"
     >
-      {/* Decorative floating bubbles overlay (strictly excluded from aria-live) */}
+      {/* Decorative floating bubbles (hidden from screen readers) */}
       {!reducedMotion && bubbles.length > 0 && (
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-0 overflow-visible z-20"

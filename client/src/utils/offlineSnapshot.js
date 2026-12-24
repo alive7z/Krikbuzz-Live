@@ -11,7 +11,7 @@ export function saveOfflineSnapshot({
   if (!matchId || !match) return false;
 
   try {
-    // Store strictly public score snapshot fields — never auth tokens, users, chat, or predictions.
+    // Save only public scorecard data — never tokens, users, chat, or predictions.
     const publicMatch = {
       id: match.id ?? matchId,
       externalId: match.externalId ?? null,

@@ -81,7 +81,7 @@ export default function TelemetryDrawer({
     }
   }, []);
 
-  // Poll /api/status every 5s strictly while drawer is open and tab is visible.
+  // Poll /api/status every 5s only while the drawer is open and tab is visible.
   useEffect(() => {
     if (!open) return undefined;
 

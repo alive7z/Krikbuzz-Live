@@ -270,7 +270,7 @@ export default function Scoreboard({
       {/* Top status row */}
       <div className="flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]">
         <div className="flex items-center gap-[var(--kb-space-2)]">
-          {/* Single mutually exclusive badge derived strictly from match state */}
+          {/* Show one badge matching the current match state */}
           {isOfflineSnapshot ? (
             <span
               className="kb-status-pill"

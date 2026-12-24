@@ -148,7 +148,7 @@ export default function BallFeed({
 
   const isFiltered = filterKey !== 'all';
   const overGroups = useMemo(() => groupBallsByOver(filteredBalls), [filteredBalls]);
-  // CRITICAL: bypass collapsed over cap when filtered so every counted ball is visible.
+  // Show every matching over when a filter is active.
   const visibleGroups =
     isFiltered || showAllOvers
       ? overGroups

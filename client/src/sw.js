@@ -10,7 +10,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
-// Navigation fallback to index.html, strictly excluding /api/ and /ws upgrades.
+// Navigation fallback to index.html, skipping /api/ and /ws routes.
 // Service worker NEVER caches /api, /ws, or POST requests.
 // Offline scorecard display uses the client localStorage snapshot instead.
 registerRoute(
