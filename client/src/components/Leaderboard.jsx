@@ -99,142 +99,160 @@ export default function Leaderboard({
         </span>
       </div>
 
-      <div className="overflow-x-auto kb-dark-scroll">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr
-              className="text-[11px] font-semibold uppercase tracking-wider border-b"
-              style={{ color: 'var(--kb-text-secondary)', borderColor: 'var(--kb-border)' }}
-            >
-              <th className="py-2 pr-2 w-12">Rank</th>
-              <th className="py-2 px-2">Fan</th>
-              <th className="py-2 px-2 text-right">Picks</th>
-              <th className="py-2 px-2 text-right">10s</th>
-              <th className="py-2 pl-2 text-right">Points</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leaderboard.map((row) => {
-              const isMe = Boolean(user?.id && row.userId === user.id);
-              const isTop3 = row.rank <= 3;
+      <div className="overflow-x-auto kb-dark-scroll space-y-2" role="table" aria-label="Prediction leaderboard">
+        {/* Column headers */}
+        <div
+          role="row"
+          className="grid grid-cols-[2rem_minmax(0,1fr)_2.5rem_2rem_2.75rem] sm:grid-cols-[2.25rem_minmax(0,1fr)_2.75rem_2.25rem_3.25rem] items-center gap-x-2.5 sm:gap-x-3 px-3 pb-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider border-b"
+          style={{ color: 'var(--kb-text-secondary)', borderColor: 'var(--kb-border)' }}
+        >
+          <span role="columnheader" className="text-center">#</span>
+          <span role="columnheader">Fan</span>
+          <span role="columnheader" className="text-right">Picks</span>
+          <span role="columnheader" className="text-right">10s</span>
+          <span role="columnheader" className="text-right">Pts</span>
+        </div>
 
-              return (
-                <tr
-                  key={row.userId}
-                  className="border-b last:border-b-0"
-                  style={{
-                    borderColor: 'var(--kb-border)',
-                    backgroundColor: isMe
-                      ? 'var(--kb-bat-tint)'
-                      : isTop3
-                        ? 'var(--kb-bowl-tint)'
-                        : 'transparent',
-                  }}
+        {/* Spaced row blocks */}
+        <div role="rowgroup" className="space-y-2 pt-1">
+          {leaderboard.map((row) => {
+            const isMe = Boolean(user?.id && row.userId === user.id);
+            const isTop3 = row.rank <= 3;
+
+            return (
+              <div
+                key={row.userId}
+                role="row"
+                className="grid grid-cols-[2rem_minmax(0,1fr)_2.5rem_2rem_2.75rem] sm:grid-cols-[2.25rem_minmax(0,1fr)_2.75rem_2.25rem_3.25rem] items-center gap-x-2.5 sm:gap-x-3 px-3 py-3 rounded-xl border"
+                style={{
+                  borderColor: isMe
+                    ? 'var(--kb-bat-border)'
+                    : isTop3
+                      ? 'var(--kb-bowl-border)'
+                      : 'var(--kb-border)',
+                  backgroundColor: isMe
+                    ? 'var(--kb-bat-tint)'
+                    : isTop3
+                      ? 'var(--kb-bowl-tint)'
+                      : 'var(--kb-bg-elevated)',
+                }}
+              >
+                <div
+                  role="cell"
+                  className="flex justify-center"
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
-                  <td
-                    className="py-3 pr-2 text-sm font-bold"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    <span
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs"
-                      style={
-                        row.rank === 1
+                  <span
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold shrink-0"
+                    style={
+                      row.rank === 1
+                        ? {
+                            backgroundImage: 'var(--kb-accent-gradient)',
+                            color: 'var(--kb-on-accent)',
+                          }
+                        : isTop3
                           ? {
-                              backgroundImage: 'var(--kb-accent-gradient)',
-                              color: 'var(--kb-on-accent)',
-                            }
-                          : isTop3
-                            ? {
-                                backgroundColor: 'var(--kb-bowl-tint)',
-                                color: 'var(--kb-bowl-text)',
-                                border: '1px solid var(--kb-bowl-border)',
-                              }
-                            : {
-                                color: 'var(--kb-text-secondary)',
-                              }
-                      }
-                    >
-                      {row.rank}
-                    </span>
-                  </td>
-                  <td className="py-3 px-2 text-sm font-semibold min-w-[6.5rem]" style={{ color: 'var(--kb-text)' }}>
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate max-w-[6rem] sm:max-w-[11rem]">
-                        {row.name}
-                      </span>
-                      {isMe && (
-                        <span
-                          className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
-                          style={{
-                            backgroundColor: 'var(--kb-bat-tint)',
-                            color: 'var(--kb-bat-text)',
-                          }}
-                        >
-                          You
-                        </span>
-                      )}
-                      {row.currentStreak > 0 && (
-                        <span
-                          className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                          title={`Current streak: ${row.currentStreak}`}
-                          style={{
-                            backgroundImage:
-                              row.currentStreak >= 3
-                                ? 'var(--kb-accent-gradient)'
-                                : 'none',
-                            backgroundColor:
-                              row.currentStreak >= 3
-                                ? 'transparent'
-                                : 'var(--kb-skeleton)',
-                            color: row.currentStreak >= 3 ? 'var(--kb-on-accent)' : 'var(--kb-text)',
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {row.currentStreak}x
-                        </span>
-                      )}
-                    </div>
-                    {Array.isArray(row.badges) && row.badges.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {row.badges.slice(0, 2).map((badge) => (
-                          <span
-                            key={badge}
-                            className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap"
-                            style={{
                               backgroundColor: 'var(--kb-bowl-tint)',
-                              border: '1px solid var(--kb-bowl-border)',
                               color: 'var(--kb-bowl-text)',
-                            }}
-                          >
-                            {badge}
-                          </span>
-                        ))}
-                      </div>
+                              border: '1px solid var(--kb-bowl-border)',
+                            }
+                          : {
+                              color: 'var(--kb-text-secondary)',
+                            }
+                    }
+                  >
+                    {row.rank}
+                  </span>
+                </div>
+
+                <div role="cell" className="min-w-0 pr-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="text-sm font-semibold truncate"
+                      style={{ color: 'var(--kb-text)' }}
+                      title={row.name}
+                    >
+                      {row.name}
+                    </span>
+                    {isMe && (
+                      <span
+                        className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
+                        style={{
+                          backgroundColor: 'var(--kb-bat-tint)',
+                          border: '1px solid var(--kb-bat-border)',
+                          color: 'var(--kb-bat-text)',
+                        }}
+                      >
+                        You
+                      </span>
                     )}
-                  </td>
-                  <td
-                    className="py-3 px-2 text-sm text-right"
-                    style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {row.predictionsCount}
-                  </td>
-                  <td
-                    className="py-3 px-2 text-sm text-right"
-                    style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {row.correctCount}
-                  </td>
-                  <td
-                    className="py-3 pl-2 text-base font-extrabold text-right"
-                    style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {row.points}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    {row.currentStreak > 0 && (
+                      <span
+                        className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none"
+                        title={`Current streak: ${row.currentStreak}`}
+                        style={{
+                          backgroundImage:
+                            row.currentStreak >= 3
+                              ? 'var(--kb-accent-gradient)'
+                              : 'none',
+                          backgroundColor:
+                            row.currentStreak >= 3
+                              ? 'transparent'
+                              : 'var(--kb-skeleton)',
+                          color: row.currentStreak >= 3 ? 'var(--kb-on-accent)' : 'var(--kb-text)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {row.currentStreak}x
+                      </span>
+                    )}
+                  </div>
+                  {Array.isArray(row.badges) && row.badges.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {row.badges.slice(0, 2).map((badge) => (
+                        <span
+                          key={badge}
+                          className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap"
+                          style={{
+                            backgroundColor: 'var(--kb-bowl-tint)',
+                            border: '1px solid var(--kb-bowl-border)',
+                            color: 'var(--kb-bowl-text)',
+                          }}
+                        >
+                          {badge}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <span
+                  role="cell"
+                  className="text-sm text-right"
+                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {row.predictionsCount}
+                </span>
+
+                <span
+                  role="cell"
+                  className="text-sm text-right"
+                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {row.correctCount}
+                </span>
+
+                <span
+                  role="cell"
+                  className="text-base font-extrabold text-right"
+                  style={{ color: 'var(--kb-text)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {row.points}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
