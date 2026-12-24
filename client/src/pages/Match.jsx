@@ -175,6 +175,9 @@ export default function Match({
   const viewingRealRef = useRef(false);
   const analyticsCycleRef = useRef(null);
   const [liveSubTab, setLiveSubTab] = useState('feed');
+  const headerRef = useRef(null);
+  const desktopSubTabsAnchorRef = useRef(null);
+  const mobileSubTabsAnchorRef = useRef(null);
   const [scorecard, setScorecard] = useState(null);
   const [fullScorecard, setFullScorecard] = useState(null);
   const [loadingFullScorecard, setLoadingFullScorecard] = useState(false);
@@ -197,9 +200,30 @@ export default function Match({
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState('');
   const [toolbarTip, setToolbarTip] = useState(null);
+  const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
   const profileMenuRef = useRef(null);
+  const controlsMenuRef = useRef(null);
   const toolbarRef = useRef(null);
   const toolbarTipTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!controlsMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (controlsMenuRef.current && !controlsMenuRef.current.contains(e.target)) {
+        setControlsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setControlsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [controlsMenuOpen]);
 
   useEffect(() => {
     return () => {
@@ -1191,42 +1215,80 @@ export default function Match({
     );
   }
 
-  function renderFeedColumn() {
+  function handleSelectLiveSubTab(nextTabId) {
+    if (nextTabId === liveSubTab) return;
+    setLiveSubTab(nextTabId);
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      const anchorEl = window.matchMedia('(min-width: 1024px)').matches
+        ? desktopSubTabsAnchorRef.current
+        : mobileSubTabsAnchorRef.current;
+      if (!anchorEl) return;
+      const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 60;
+      const anchorTop = Math.max(
+        0,
+        anchorEl.getBoundingClientRect().top + window.scrollY - headerHeight
+      );
+      if (window.scrollY > anchorTop + 4) {
+        window.scrollTo({
+          top: anchorTop,
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+      }
+    });
+  }
+
+  function renderFeedColumn(subTabsAnchorRef) {
     const isRealData = displayedMatch?.source === 'cricketdata';
     return (
-      <div className="space-y-[var(--kb-space-4)] min-w-0">
-        {/* Sub-tabs inside Live: Feed | Scorecard | Charts */}
+      <div className="min-w-0">
+        <div ref={subTabsAnchorRef} aria-hidden="true" />
+        {/* Sub-tabs inside Live: Feed | Scorecard | Charts (sticky under header on mobile & PC) */}
         <div
-          role="tablist"
-          aria-label="Live view sections"
-          className="grid grid-cols-3 gap-[var(--kb-space-1)] p-[var(--kb-space-1)] kb-surface-card"
+          className="sticky z-20 pt-2 pb-2"
+          style={{
+            top: 'var(--kb-header-height)',
+            backgroundColor: 'var(--kb-bg)',
+          }}
         >
-          {LIVE_SUB_TABS.map((sub) => {
-            const isActive = liveSubTab === sub.id;
-            return (
-              <button
-                key={sub.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setLiveSubTab(sub.id)}
-                className={`kb-focusable py-[var(--kb-space-2)] px-[var(--kb-space-2)] text-xs font-semibold ${
-                  isActive ? 'kb-tab-active' : 'kb-tab-idle'
-                }`}
-                style={{
-                  minHeight: '2.5rem',
-                  borderRadius: 'var(--kb-radius-md)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'all var(--kb-transition-fast)',
-                }}
-              >
-                {sub.label}
-              </button>
-            );
-          })}
+          <div
+            role="tablist"
+            aria-label="Live view sections"
+            className="grid grid-cols-3 gap-[var(--kb-space-1)] p-[var(--kb-space-1)] kb-surface-card"
+          >
+            {LIVE_SUB_TABS.map((sub) => {
+              const isActive = liveSubTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleSelectLiveSubTab(sub.id)}
+                  className={`kb-focusable py-[var(--kb-space-2)] px-[var(--kb-space-2)] text-xs font-semibold ${
+                    isActive ? 'kb-tab-active' : 'kb-tab-idle'
+                  }`}
+                  style={{
+                    minHeight: '2.5rem',
+                    borderRadius: 'var(--kb-radius-md)',
+                    border: 'none',
+                    cursor: 'pointer',
+                    transition: 'all var(--kb-transition-fast)',
+                  }}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
+        <div
+          key={liveSubTab}
+          className="kb-commentary-fade mt-[var(--kb-space-2)] space-y-[var(--kb-space-4)] min-w-0 min-h-[60dvh]"
+        >
         {liveSubTab === 'feed' && (
           <>
             {!isRealData && (
@@ -1291,6 +1353,7 @@ export default function Match({
             match={displayedMatch}
           />
         )}
+        </div>
       </div>
     );
   }
@@ -1308,6 +1371,7 @@ export default function Match({
     >
       {/* Solid Sticky Top Header */}
       <header
+        ref={headerRef}
         className="sticky top-0 z-40 border-b"
         style={{
           height: 'var(--kb-header-height)',
@@ -1323,7 +1387,7 @@ export default function Match({
             <span className={compactHeaderVisible ? 'hidden sm:inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0' : 'inline-flex items-center gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] shrink-0'}>
               <BrandMark />
               <span
-                className="hidden sm:inline text-base sm:text-lg font-extrabold tracking-tight"
+                className="text-base sm:text-lg font-extrabold tracking-tight whitespace-nowrap"
                 style={{ color: 'var(--kb-text)' }}
               >
                 Krikbuzz Live
@@ -1362,11 +1426,12 @@ export default function Match({
             )}
           </div>
 
-          <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Desktop/tablet inline toolbar */}
             <div
               ref={toolbarRef}
               onClick={showMobileToolbarTip}
-              className="relative kb-header-toolbar"
+              className="hidden md:inline-flex relative kb-header-toolbar"
               role="group"
               aria-label="Match controls"
             >
@@ -1443,6 +1508,249 @@ export default function Match({
               )}
               <ThemeToggle />
             </div>
+
+            {/* Single polished mobile Controls button + dropdown */}
+            <div className="relative md:hidden" ref={controlsMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setControlsMenuOpen((v) => !v);
+                }}
+                aria-expanded={controlsMenuOpen}
+                aria-label="Open match controls"
+                title="Controls"
+                className="kb-focusable relative inline-flex items-center justify-center rounded-full shrink-0 transition-all"
+                style={{
+                  width: '2.5rem',
+                  height: '2.5rem',
+                  backgroundImage: controlsMenuOpen ? 'var(--kb-accent-gradient)' : 'none',
+                  backgroundColor: controlsMenuOpen ? 'transparent' : 'var(--kb-card)',
+                  border: controlsMenuOpen
+                    ? '1px solid transparent'
+                    : '1px solid var(--kb-border-strong)',
+                  color: controlsMenuOpen ? 'var(--kb-on-accent)' : 'var(--kb-text)',
+                  boxShadow: controlsMenuOpen ? 'var(--kb-accent-glow)' : 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="4" y1="6" x2="20" y2="6" />
+                  <circle cx="9" cy="6" r="2.2" fill={controlsMenuOpen ? 'currentColor' : 'var(--kb-card)'} />
+                  <line x1="4" y1="12" x2="20" y2="12" />
+                  <circle cx="15" cy="12" r="2.2" fill={controlsMenuOpen ? 'currentColor' : 'var(--kb-card)'} />
+                  <line x1="4" y1="18" x2="20" y2="18" />
+                  <circle cx="11" cy="18" r="2.2" fill={controlsMenuOpen ? 'currentColor' : 'var(--kb-card)'} />
+                </svg>
+                {!controlsMenuOpen && (soundEnabled || voiceEnabled) && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{
+                      backgroundColor: 'var(--kb-focus)',
+                      boxShadow: '0 0 0 2px var(--kb-card)',
+                    }}
+                  />
+                )}
+              </button>
+
+              {controlsMenuOpen && (
+                <div
+                  role="menu"
+                  className="kb-panel-enter absolute right-0 mt-2.5 w-64 rounded-2xl border p-2.5 shadow-xl z-50 space-y-1.5"
+                  style={{
+                    backgroundColor: 'var(--kb-card)',
+                    borderColor: 'var(--kb-border-strong)',
+                  }}
+                >
+                  <div
+                    className="flex items-center justify-between px-2 pt-1 pb-2 mb-1 border-b"
+                    style={{ borderColor: 'var(--kb-border)' }}
+                  >
+                    <span
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--kb-text-secondary)' }}
+                    >
+                      Match Controls
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[10px] font-semibold capitalize"
+                      style={{ color: 'var(--kb-text-muted)' }}
+                    >
+                      <span
+                        className="inline-block w-1.5 h-1.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            socketStatus === 'live'
+                              ? 'var(--kb-status-ok)'
+                              : socketStatus === 'reconnecting'
+                                ? 'var(--kb-status-warn)'
+                                : 'var(--kb-text-secondary)',
+                        }}
+                        aria-hidden="true"
+                      />
+                      {socketStatus}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSound}
+                    aria-pressed={soundEnabled}
+                    className="kb-focusable w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors"
+                    style={{
+                      minHeight: '2.75rem',
+                      backgroundColor: soundEnabled ? 'var(--kb-bat-tint)' : 'var(--kb-bg-elevated)',
+                      border: soundEnabled
+                        ? '1px solid var(--kb-bat-border)'
+                        : '1px solid var(--kb-border)',
+                      color: 'var(--kb-text)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        {soundEnabled ? (
+                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        ) : (
+                          <>
+                            <line x1="22" y1="9" x2="16" y2="15" />
+                            <line x1="16" y1="9" x2="22" y2="15" />
+                          </>
+                        )}
+                      </svg>
+                      <span className="text-xs font-semibold">Sound &amp; Haptics</span>
+                    </span>
+                    <span
+                      className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundImage: soundEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                        backgroundColor: soundEnabled ? 'transparent' : 'var(--kb-skeleton)',
+                        color: soundEnabled ? 'var(--kb-on-accent)' : 'var(--kb-text-secondary)',
+                      }}
+                    >
+                      {soundEnabled ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  {voiceSupported && (
+                    <button
+                      type="button"
+                      onClick={handleToggleVoice}
+                      aria-pressed={voiceEnabled}
+                      className="kb-focusable w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors"
+                      style={{
+                        minHeight: '2.75rem',
+                        backgroundColor: voiceEnabled ? 'var(--kb-bat-tint)' : 'var(--kb-bg-elevated)',
+                        border: voiceEnabled
+                          ? '1px solid var(--kb-bat-border)'
+                          : '1px solid var(--kb-border)',
+                        color: 'var(--kb-text)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                          <line x1="12" y1="19" x2="12" y2="22" />
+                        </svg>
+                        <span className="text-xs font-semibold">Voice Commentary</span>
+                      </span>
+                      <span
+                        className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
+                        style={{
+                          backgroundImage: voiceEnabled ? 'var(--kb-accent-gradient)' : 'none',
+                          backgroundColor: voiceEnabled ? 'transparent' : 'var(--kb-skeleton)',
+                          color: voiceEnabled ? 'var(--kb-on-accent)' : 'var(--kb-text-secondary)',
+                        }}
+                      >
+                        {voiceEnabled ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setControlsMenuOpen(false);
+                      setTelemetryOpen(true);
+                    }}
+                    className="kb-focusable w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors"
+                    style={{
+                      minHeight: '2.75rem',
+                      backgroundColor: 'var(--kb-bg-elevated)',
+                      border: '1px solid var(--kb-border)',
+                      color: 'var(--kb-text)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                      </svg>
+                      <span className="text-xs font-semibold">System Status</span>
+                    </span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--kb-text-muted)' }} aria-hidden="true">
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+
+                  {user && (
+                    <div
+                      className="w-full flex items-center justify-between gap-2 pl-3 pr-1 rounded-xl border"
+                      style={{
+                        minHeight: '2.75rem',
+                        backgroundColor: 'var(--kb-bg-elevated)',
+                        borderColor: 'var(--kb-border)',
+                        color: 'var(--kb-text)',
+                      }}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span className="text-xs font-semibold">Push Alerts</span>
+                      </span>
+                      <PushAlertToggle token={token} user={user} onUnauthorized={onLogout} />
+                    </div>
+                  )}
+
+                  <div
+                    className="w-full flex items-center justify-between gap-2 pl-3 pr-1 rounded-xl border"
+                    style={{
+                      minHeight: '2.75rem',
+                      backgroundColor: 'var(--kb-bg-elevated)',
+                      borderColor: 'var(--kb-border)',
+                      color: 'var(--kb-text)',
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4" />
+                        <path d="M12 2v2M12 20v2m4.93-14.07 1.41-1.41m-12.72 12.72-1.41 1.41M2 12h2m16 0h2" />
+                      </svg>
+                      <span className="text-xs font-semibold">Theme</span>
+                    </span>
+                    <ThemeToggle />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {telemetryOpen && (
+              <TelemetryDrawer
+                socketStatus={socketStatus}
+                reconnectAttempt={reconnectAttempt}
+                lastBallLatencyMs={lastBallLatencyMs}
+                controlledOpen={telemetryOpen}
+                onControlledClose={() => setTelemetryOpen(false)}
+                hideTrigger
+              />
+            )}
+
             {authLoading ? (
               <span
                 className="text-xs font-medium px-2"
@@ -1734,7 +2042,7 @@ export default function Match({
         {/* Desktop 1024px+: Split layout (Feed left, sticky 4-tab panel right) */}
         <div className="hidden lg:grid lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px] lg:gap-[var(--kb-space-6)] lg:items-start">
           <section aria-label="Live ball-by-ball commentary">
-            {renderFeedColumn()}
+            {renderFeedColumn(desktopSubTabsAnchorRef)}
           </section>
 
           <aside
@@ -1811,7 +2119,7 @@ export default function Match({
           aria-labelledby={`tab-mobile-${currentTab.id}`}
           className="lg:hidden kb-panel-enter"
         >
-          {currentTab.id === 'live' ? renderFeedColumn() : renderSidePanel(currentTab.id)}
+          {currentTab.id === 'live' ? renderFeedColumn(mobileSubTabsAnchorRef) : renderSidePanel(currentTab.id)}
         </section>
       </main>
 

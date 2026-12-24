@@ -1,7 +1,7 @@
 :root {
   /* Typography */
   --kb-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --kb-score-size: clamp(2.75rem, 11vw, 4.5rem);
+  --kb-score-size: clamp(2.125rem, 10vw, 4.5rem);
   --kb-score-overs-size: clamp(0.95rem, 3vw, 1.1rem);
 
   /* Spacing scale */
@@ -234,6 +234,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 button,
 a {
   touch-action: manipulation;
@@ -264,6 +268,7 @@ a {
   box-shadow: var(--kb-stage-shadow);
 }
 
+@layer components {
 .kb-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -302,6 +307,7 @@ a {
   border-radius: var(--kb-radius-pill);
   background-color: var(--kb-bg-elevated);
   border: 1px solid var(--kb-border);
+}
 }
 
 .kb-wicket-row {
@@ -359,6 +365,7 @@ a {
   background-color: var(--kb-scrollbar-thumb-hover);
 }
 
+@layer components {
 .kb-btn-primary {
   display: inline-flex;
   align-items: center;
@@ -410,6 +417,7 @@ a {
 .kb-btn-secondary:hover:not(:disabled) {
   background-color: var(--kb-card-hover);
   border-color: var(--kb-text-secondary);
+}
 }
 
 .kb-input {
