@@ -263,7 +263,7 @@ export default function Predict({
                   aria-checked={isSelected}
                   disabled={formDisabled}
                   onClick={() => {
-                    setSelectedBucket(bucket);
+                    setSelectedBucket((prev) => (prev === bucket ? '' : bucket));
                     setError('');
                     setConfirmation('');
                   }}
