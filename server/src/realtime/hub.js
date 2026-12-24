@@ -10,6 +10,34 @@ const MAX_WS_REACTIONS_PER_SEC = 5;
 const WS_REACTION_WINDOW_MS = 1_000;
 const REACTION_KEY_SET = new Set(REACTION_KEYS);
 const STRICT_NON_NEG_INT = /^\d+$/;
+const CLOSE_TERMINATE_FALLBACK_MS = 2_000;
+
+function closeWithPolicy(ws, code, reason) {
+  let closed = false;
+  const fallback = setTimeout(() => {
+    if (!closed && ws.readyState !== 3) {
+      ws.terminate();
+    }
+  }, CLOSE_TERMINATE_FALLBACK_MS);
+  fallback.unref?.();
+
+  ws.once('close', () => {
+    closed = true;
+    clearTimeout(fallback);
+  });
+
+  // Yield briefly so reverse proxies flush HTTP 101 before sending the close frame.
+  const timer = setTimeout(() => {
+    if (ws.readyState === 1) {
+      ws.close(code, reason);
+    } else if (ws.readyState === 0) {
+      ws.once('open', () => {
+        if (ws.readyState === 1) ws.close(code, reason);
+      });
+    }
+  }, 10);
+  timer.unref?.();
+}
 
 function getMessageByteLength(data) {
   if (Buffer.isBuffer(data)) return data.length;
@@ -106,18 +134,21 @@ export function createWsHub({
       const q = new URL(req.url || '/', 'http://localhost').searchParams;
       const matchId = q.get('matchId')?.trim();
       if (!matchId) {
-        return ws.close(1008, 'matchId required');
+        closeWithPolicy(ws, 1008, 'matchId required');
+        return;
       }
 
       const sinceResult = parseSinceParam(q);
       if (!sinceResult.ok) {
-        return ws.close(1008, 'Invalid since');
+        closeWithPolicy(ws, 1008, 'Invalid since');
+        return;
       }
       const since = sinceResult.value;
 
       const exists = await Match.exists({ _id: matchId });
       if (!exists) {
-        return ws.close(1008, 'Match not found');
+        closeWithPolicy(ws, 1008, 'Match not found');
+        return;
       }
 
       // Guard against disconnects that occurred during the DB lookup above.
