@@ -194,7 +194,7 @@ export function createSimulator({
     // Capture lock timestamp BEFORE any innings/cycle reset
     const currentLockMs = overLocks[`${ballDoc.innings}_${ballDoc.over}`] ?? null;
 
-    // Save first (a): insert Ball document (guard E11000 cleanly in cluster mode)
+    // Save the ball first (ignore E11000 duplicates in cluster mode).
     let createdBall;
     try {
       createdBall = await Ball.create({
@@ -232,7 +232,7 @@ export function createSimulator({
       matchSet.overLocks = {};
     }
 
-    // Save first (b): atomically update Match snapshot via $set
+    // Then update the match snapshot with atomic $set.
     try {
       await Match.updateOne({ _id: matchId }, { $set: matchSet });
     } catch (err) {

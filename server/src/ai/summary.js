@@ -115,7 +115,7 @@ function resolveBattingTeamName(matchMeta, innings) {
 
 /**
  * Pure helper: extract up to 3 verified highlights from one completed innings' balls.
- * Filters strictly to { cycle, innings }, ignores snapshot/placeholder rows, and
+ * Uses only balls from { cycle, innings }, skips snapshot/placeholder rows, and
  * returns null if 0 legal balls and 0 runs were bowled.
  */
 export function pickInningsHighlights(balls = [], matchMetaOrOpts = {}, inningsArg = null) {
@@ -184,7 +184,7 @@ export function pickInningsHighlights(balls = [], matchMetaOrOpts = {}, inningsA
 }
 
 /**
- * Exact numeric whitelist derived strictly from the innings total and 3 highlights.
+ * Allowed numbers based on the innings total and 3 highlights.
  * Explicitly excludes cycle, seq, and ts. Ordinals like "7th" match their integer token "7".
  */
 export function buildAllowedNumbersForSummary(facts) {
@@ -270,7 +270,7 @@ export async function generateInningsSummary({
   loadInningsBalls = ({ matchId: id, cycle: c, innings: inn }) =>
     Ball.find({ matchId: id, cycle: c, innings: inn }).sort({ seq: 1 }).lean(),
   saveSummary = ({ matchId: id, summary }) =>
-    // Store strictly at top-level Match.lastSummary (NEVER inside Match.state).
+    // Save summary at the top level of Match so Match.state is never overwritten.
     Match.updateOne({ _id: id }, { $set: { lastSummary: summary } }),
   onSummary = () => {},
   timeoutMs = 6000,

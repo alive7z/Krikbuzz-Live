@@ -468,7 +468,7 @@ export async function askMatch({
     return { notFound: false, answer: ASK_FALLBACK, source: 'refusal' };
   }
 
-  // When a real CricketData externalId is explicitly selected, answer strictly from ExternalCache.
+  // If a real CricketData match is selected, answer only from ExternalCache.
   let realApiMatch = null;
   if (externalId) {
     const cacheDoc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();

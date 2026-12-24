@@ -542,7 +542,7 @@ export function createCricketDataSync({
     );
 
     const featured = pickFeaturedMatch(sortedMatches);
-    // Real CricketData matches stay strictly in ExternalCache — never overwrite Match _id: "demo".
+    // Keep real CricketData matches in ExternalCache so they never overwrite "demo".
     try {
       onEvent({
         matchId,

@@ -638,7 +638,7 @@ export function answerFromIntent(intentObj, balls = [], matchMeta = {}) {
 
 /**
  * Pure per-innings analytics (Manhattan overs, cumulative Worm, CRR, projected score, RRR).
- * Filters strictly to matchMeta.cycle, sorted ascending by seq, excluding snapshot/"—" rows.
+ * Reads balls from the current cycle in seq order, skipping snapshots and placeholders.
  */
 export function computeMatchAnalytics(balls = [], matchMeta = {}) {
   const targetCycle = matchMeta?.cycle ?? 1;

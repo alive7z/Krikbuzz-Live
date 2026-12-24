@@ -80,7 +80,7 @@ export function computeWinProbability({
   const safeBalls = clamp(legalBalls, 0, MAX_LEGAL_BALLS);
   const hasValidTarget = typeof target === 'number' && Number.isFinite(target) && target > 0;
 
-  // Innings 2: check final result strictly (NEVER treat end of Innings 1 as final!).
+  // Innings 2: check whether the chase is already over.
   if (innings === 2) {
     if (!hasValidTarget) {
       return null;

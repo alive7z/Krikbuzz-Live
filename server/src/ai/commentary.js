@@ -249,7 +249,7 @@ export function createCommentaryBatcher({
         return;
       }
 
-      // Generate AI commentary strictly ONCE per (matchId, seq).
+      // Only generate AI commentary once per ball.
       if (!markSeqSeen(matchId, ball.seq)) {
         return;
       }
