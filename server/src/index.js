@@ -195,12 +195,14 @@ async function start() {
             onSummary: ({ matchId: id, payload }) => publishEvent(id, payload),
           });
         },
-        onDuplicateKey: () => {
-          if (leader) {
-            console.warn('[simulator] E11000 detected in cluster mode — stepping down cleanly');
-            void leader.stepDown();
-          }
-        },
+        onDuplicateKey: isCluster
+          ? () => {
+              if (leader) {
+                console.warn('[simulator] E11000 detected in cluster mode — stepping down cleanly');
+                void leader.stepDown();
+              }
+            }
+          : null,
       });
     }
 

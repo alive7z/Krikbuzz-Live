@@ -16,6 +16,7 @@ import {
 } from '../src/realtime/pubsub.js';
 import { RELEASE_LUA, RENEW_LUA, createLeaderElection } from '../src/sim/leader.js';
 import { createSimulator } from '../src/sim/simulator.js';
+import { DEMO_MATCH_SEED } from '../src/scripts/seedMatch.js';
 
 const TEST_JWT_SECRET = 'cluster-test-jwt-secret-key-32-chars-min!!';
 
@@ -430,5 +431,42 @@ describe('Redis Pub/Sub gap backfill, single fan-out, and follower /simulate for
     expect(onBall).not.toHaveBeenCalled();
     expect(onDuplicateKey).toHaveBeenCalledTimes(1);
     await sim.stop();
+  });
+
+  it('auto-resyncs and keeps running after E11000 in single-instance mode (rolling deploys)', async () => {
+    await Match.deleteMany({});
+    await Match.create(DEMO_MATCH_SEED);
+    const onBall = vi.fn();
+    const oldSim = createSimulator({
+      matchId: 'demo',
+      intervalMs: 60_000,
+    });
+    const newSim = createSimulator({
+      matchId: 'demo',
+      intervalMs: 60_000,
+      onBall,
+    });
+    await oldSim.init();
+    await newSim.init();
+    await Ball.init();
+    newSim.start();
+
+    // Another overlapping container writes seq 1 first during a rolling deploy.
+    const first = await oldSim.bowlOnce();
+    expect(first.seq).toBe(1);
+
+    await expect(newSim.bowlOnce()).rejects.toMatchObject({ code: 11000 });
+    expect(onBall).not.toHaveBeenCalled();
+    expect(newSim.getSnapshot().needsResync).toBe(true);
+    expect(newSim.getSnapshot().running).toBe(true);
+
+    // Next tick resyncs cleanly from MongoDB and continues bowling seq 2.
+    const next = await newSim.bowlOnce();
+    expect(next.seq).toBe(2);
+    expect(newSim.getSnapshot().needsResync).toBe(false);
+    expect(newSim.getSnapshot().running).toBe(true);
+    expect(onBall).toHaveBeenCalledTimes(1);
+    await oldSim.stop();
+    await newSim.stop();
   });
 });

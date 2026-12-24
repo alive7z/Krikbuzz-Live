@@ -194,7 +194,8 @@ export function createSimulator({
     // Capture lock timestamp BEFORE any innings/cycle reset
     const currentLockMs = overLocks[`${ballDoc.innings}_${ballDoc.over}`] ?? null;
 
-    // Save the ball first (ignore E11000 duplicates in cluster mode).
+    // Save the ball first. On E11000, step down only in cluster mode (when onDuplicateKey is set);
+    // in single-instance mode, mark needsResync so the next tick resumes from the latest DB seq.
     let createdBall;
     try {
       createdBall = await Ball.create({
@@ -205,15 +206,17 @@ export function createSimulator({
     } catch (err) {
       if (err?.code === 11000) {
         needsResync = true;
-        running = false;
-        if (timer) {
-          clearTimeoutFn(timer);
-          timer = null;
-        }
-        try {
-          onDuplicateKey?.(err);
-        } catch {
-          // Non-fatal callback error.
+        if (onDuplicateKey) {
+          running = false;
+          if (timer) {
+            clearTimeoutFn(timer);
+            timer = null;
+          }
+          try {
+            onDuplicateKey(err);
+          } catch {
+            // Non-fatal callback error.
+          }
         }
       }
       throw err;
