@@ -128,26 +128,26 @@ export function ScoreboardSkeleton() {
           style={{ backgroundColor: 'var(--kb-skeleton)' }}
         />
       </div>
-      <div className="mt-[var(--kb-space-5)] flex flex-col md:flex-row md:items-end justify-between gap-[var(--kb-space-4)]">
-        <div className="space-y-[var(--kb-space-3)]">
+      <div className="mt-[var(--kb-space-4)] space-y-[var(--kb-space-3)]">
+        <div
+          className="h-4 w-44 rounded"
+          style={{ backgroundColor: 'var(--kb-skeleton)' }}
+        />
+        <div className="flex items-center justify-between gap-[var(--kb-space-3)] md:items-end">
           <div
-            className="h-4 w-44 rounded"
-            style={{ backgroundColor: 'var(--kb-skeleton)' }}
-          />
-          <div
-            className="h-12 w-36 rounded-lg"
+            className="h-10 sm:h-12 w-28 sm:w-36 rounded-lg shrink-0"
             style={{ backgroundColor: 'var(--kb-skeleton-strong)' }}
           />
-        </div>
-        <div className="grid grid-cols-2 gap-[var(--kb-space-3)] w-full md:w-56">
-          <div
-            className="h-16 rounded-xl"
-            style={{ backgroundColor: 'var(--kb-surface-inset)' }}
-          />
-          <div
-            className="h-16 rounded-xl"
-            style={{ backgroundColor: 'var(--kb-surface-inset)' }}
-          />
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-[var(--kb-space-3)] w-32 sm:w-44 md:w-56 shrink-0">
+            <div
+              className="h-12 sm:h-16 rounded-xl"
+              style={{ backgroundColor: 'var(--kb-surface-inset)' }}
+            />
+            <div
+              className="h-12 sm:h-16 rounded-xl"
+              style={{ backgroundColor: 'var(--kb-surface-inset)' }}
+            />
+          </div>
         </div>
       </div>
       <div className="mt-[var(--kb-space-4)] flex gap-[var(--kb-space-2)]">
@@ -377,133 +377,136 @@ export default function Scoreboard({
       </div>
 
       {/* Main score + Overs/RR row */}
-      <div className="mt-[var(--kb-space-4)] sm:mt-[var(--kb-space-5)] flex flex-col md:flex-row md:items-end justify-between gap-[var(--kb-space-4)]">
-        <div className="min-w-0">
-          {home && away && (
-            <p
-              className="text-xs font-medium truncate flex items-center gap-1.5"
-              style={{ color: 'var(--kb-text-secondary)' }}
-            >
-              {battingTeam && bowlingTeam ? (
-                <>
-                  <TeamFlag team={battingTeam} size="xs" />
-                  <span className="truncate inline-flex items-center gap-1.5">
-                    <strong style={{ color: 'var(--kb-text)' }}>{battingTeam.name}</strong>
-                    {matchEnded && <span>innings</span>}
-                    <span className="hidden sm:inline-flex items-center gap-1.5">
-                      <span>vs</span>
-                      <TeamFlag team={bowlingTeam} size="xs" />
-                      <span>{bowlingTeam.name}</span>
-                    </span>
+      <div className="mt-[var(--kb-space-3)] sm:mt-[var(--kb-space-5)]">
+        {home && away && (
+          <p
+            className="text-xs font-medium truncate flex items-center gap-1.5"
+            style={{ color: 'var(--kb-text-secondary)' }}
+          >
+            {battingTeam && bowlingTeam ? (
+              <>
+                <TeamFlag team={battingTeam} size="xs" />
+                <span className="truncate inline-flex items-center gap-1.5">
+                  <strong style={{ color: 'var(--kb-text)' }}>{battingTeam.name}</strong>
+                  {matchEnded && <span>innings</span>}
+                  <span className="hidden sm:inline-flex items-center gap-1.5">
+                    <span>vs</span>
+                    <TeamFlag team={bowlingTeam} size="xs" />
+                    <span>{bowlingTeam.name}</span>
                   </span>
-                </>
-              ) : (
-                <span className="hidden sm:inline-flex items-center gap-1.5 truncate">
-                  <TeamFlag team={home} size="xs" />
-                  <span>{home.name}</span>
-                  <span>vs</span>
-                  <TeamFlag team={away} size="xs" />
-                  <span>{away.name}</span>
                 </span>
-              )}
-            </p>
-          )}
+              </>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1.5 truncate">
+                <TeamFlag team={home} size="xs" />
+                <span>{home.name}</span>
+                <span>vs</span>
+                <TeamFlag team={away} size="xs" />
+                <span>{away.name}</span>
+              </span>
+            )}
+          </p>
+        )}
+
+        <div className="mt-[var(--kb-space-1)] flex items-center justify-between gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-4)] md:items-end">
           <div
             key={match && !matchUpcoming ? `${score.runs}-${score.wickets}-${score.overs}` : 'empty'}
-            className={`kb-score-number mt-[var(--kb-space-1)] ${match && !matchUpcoming ? 'kb-score-pulse' : ''}`}
+            className={`kb-score-number shrink-0 ${match && !matchUpcoming ? 'kb-score-pulse' : ''}`}
             style={{ color: 'var(--kb-text)', transformOrigin: 'left center' }}
           >
             {match && !matchUpcoming ? `${score.runs}/${score.wickets}` : '—'}
           </div>
-          {apiScores.length > 0 && !matchUpcoming && (
-            <div className="mt-[var(--kb-space-2)] space-y-0.5">
-              {apiScores.map((s, idx) => (
-                <p
-                  key={idx}
-                  className="text-xs font-medium"
-                  style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
-                >
-                  <span style={{ color: 'var(--kb-text)' }}>{s.inning || `Innings ${idx + 1}`}:</span>{' '}
-                  {s.runs}/{s.wickets} ({s.overs} ov)
-                </p>
-              ))}
-            </div>
-          )}
-          {match?.statusText && (
-            <p
-              className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
-              style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
-            >
-              {match.statusText}
-            </p>
-          )}
-          {matchLive && innings === 2 && target !== null && (
-            <p
-              className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
-              style={{ color: 'var(--kb-text-secondary)' }}
-            >
-              Target <span style={{ color: 'var(--kb-text)' }}>{target}</span>
-              {' · '}
-              {runsNeeded === 0
-                ? 'Target reached'
-                : `Need ${runsNeeded} off ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}`}
-            </p>
-          )}
-        </div>
 
-        <div className="grid grid-cols-2 gap-[var(--kb-space-2)] sm:gap-[var(--kb-space-3)] w-full md:w-auto md:min-w-[15rem]">
-          <div
-            className="px-[var(--kb-space-3)] py-[var(--kb-space-2)] sm:p-[var(--kb-space-3)]"
-            style={{
-              backgroundColor: 'var(--kb-surface-inset)',
-              border: '1px solid var(--kb-border)',
-              borderRadius: 'var(--kb-radius-lg)',
-            }}
-          >
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-[var(--kb-space-3)] shrink-0 md:min-w-[15rem]">
             <div
-              className="text-[11px] font-medium uppercase tracking-wider"
-              style={{ color: 'var(--kb-text-secondary)' }}
-            >
-              Overs
-            </div>
-            <div
-              className="mt-[var(--kb-space-1)] font-bold"
+              className="px-2.5 py-1.5 sm:p-[var(--kb-space-3)] text-right sm:text-left"
               style={{
-                color: 'var(--kb-text)',
-                fontSize: 'var(--kb-score-overs-size)',
-                fontVariantNumeric: 'tabular-nums',
+                backgroundColor: 'var(--kb-surface-inset)',
+                border: '1px solid var(--kb-border)',
+                borderRadius: 'var(--kb-radius-lg)',
               }}
             >
-              {match ? score.overs : '—.—'}
+              <div
+                className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wider leading-tight"
+                style={{ color: 'var(--kb-text-secondary)' }}
+              >
+                Overs
+              </div>
+              <div
+                className="mt-0.5 sm:mt-[var(--kb-space-1)] font-bold leading-tight"
+                style={{
+                  color: 'var(--kb-text)',
+                  fontSize: 'var(--kb-score-overs-size)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {match ? score.overs : '—.—'}
+              </div>
             </div>
-          </div>
 
-          <div
-            className="px-[var(--kb-space-3)] py-[var(--kb-space-2)] sm:p-[var(--kb-space-3)]"
-            style={{
-              backgroundColor: 'var(--kb-surface-inset)',
-              border: '1px solid var(--kb-border)',
-              borderRadius: 'var(--kb-radius-lg)',
-            }}
-          >
             <div
-              className="text-[11px] font-medium uppercase tracking-wider"
-              style={{ color: 'var(--kb-text-secondary)' }}
-            >
-              Run rate
-            </div>
-            <div
-              className="mt-[var(--kb-space-1)] font-bold"
+              className="px-2.5 py-1.5 sm:p-[var(--kb-space-3)] text-right sm:text-left"
               style={{
-                color: 'var(--kb-text)',
-                fontSize: 'var(--kb-score-overs-size)',
-                fontVariantNumeric: 'tabular-nums',
+                backgroundColor: 'var(--kb-surface-inset)',
+                border: '1px solid var(--kb-border)',
+                borderRadius: 'var(--kb-radius-lg)',
               }}
             >
-              {match ? Number(score.runRate ?? 0).toFixed(2) : '—'}
+              <div
+                className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wider leading-tight whitespace-nowrap"
+                style={{ color: 'var(--kb-text-secondary)' }}
+              >
+                <span className="sm:hidden">RR</span>
+                <span className="hidden sm:inline">Run rate</span>
+              </div>
+              <div
+                className="mt-0.5 sm:mt-[var(--kb-space-1)] font-bold leading-tight"
+                style={{
+                  color: 'var(--kb-text)',
+                  fontSize: 'var(--kb-score-overs-size)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {match ? Number(score.runRate ?? 0).toFixed(2) : '—'}
+              </div>
             </div>
           </div>
         </div>
+
+        {apiScores.length > 0 && !matchUpcoming && (
+          <div className="mt-[var(--kb-space-2)] space-y-0.5">
+            {apiScores.map((s, idx) => (
+              <p
+                key={idx}
+                className="text-xs font-medium"
+                style={{ color: 'var(--kb-text-secondary)', fontVariantNumeric: 'tabular-nums' }}
+              >
+                <span style={{ color: 'var(--kb-text)' }}>{s.inning || `Innings ${idx + 1}`}:</span>{' '}
+                {s.runs}/{s.wickets} ({s.overs} ov)
+              </p>
+            ))}
+          </div>
+        )}
+        {match?.statusText && (
+          <p
+            className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
+            style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
+          >
+            {match.statusText}
+          </p>
+        )}
+        {matchLive && innings === 2 && target !== null && (
+          <p
+            className="mt-[var(--kb-space-2)] text-xs sm:text-sm font-semibold"
+            style={{ color: 'var(--kb-text-secondary)' }}
+          >
+            Target <span style={{ color: 'var(--kb-text)' }}>{target}</span>
+            {' · '}
+            {runsNeeded === 0
+              ? 'Target reached'
+              : `Need ${runsNeeded} off ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}`}
+          </p>
+        )}
       </div>
 
       {/* Live batters & bowler strip (hidden when no real player stats exist) */}
