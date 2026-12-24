@@ -32,7 +32,7 @@ export function createReactionsRouter({
   async function validateDemoMatchAndBody(req, res, next) {
     try {
       const matchId = req.params.id;
-      // Reactions are strictly limited to the simulated live "demo" match.
+      // Reactions are only supported on the live demo match.
       if (matchId !== 'demo') {
         return res.status(404).json({ error: 'Match not found' });
       }

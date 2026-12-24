@@ -160,7 +160,7 @@ export function createLiveScoresRouter({
   }
 
   router.get('/', async (_req, res) => {
-    // In real-data mode, always serve strictly from MongoDB (never hit CricketData per user request).
+    // Read real matches from MongoDB cache instead of hitting CricketData on every request.
     if (useDbCache) {
       try {
         const doc = await ExternalCache.findById(EXTERNAL_CACHE_ID).lean();

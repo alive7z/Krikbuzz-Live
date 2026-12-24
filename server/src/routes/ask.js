@@ -56,7 +56,7 @@ export function createAskRouter({
 
   // Strict order:
   // 1. requireAuth  2. match exists  3. validate body  4. rate limit (10/60s)
-  // 5. askMatch     6. return strictly 200 { answer }
+  // 5. askMatch     6. return 200 { answer }
   router.post(
     '/:id/ask',
     requireAuth,

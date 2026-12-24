@@ -130,7 +130,7 @@ export function createPushRouter({
         return res.status(400).json({ error: message });
       }
 
-      // Scope delete strictly to the authenticated user.
+      // Only allow deleting the signed-in user's own subscription.
       await PushSubscription.deleteOne({
         endpoint: parsed.data.endpoint,
         userId: req.user.id,
