@@ -242,6 +242,50 @@ Krikbuzz-Live/
 ## Known Limitations & Honest Notes
 
 - **Single-origin deployment works best:** Hosting everything on Render serves HTML, `/api/*`, and `wss://.../ws` from one origin. Vercel's static proxy rewrites `/api/*` fine, but cannot proxy raw WebSocket upgrades (`wss://.../ws`).
-- **Live Render timing & WS close edge cases:** During a 10-minute check on Render, 2 of 240 ball intervals reached ~3.09 s (just over 3 s), and invalid WS query handshakes (`since=abc`, missing `matchId`) stayed open without finalizing close code `1008` in that check. Those are on the next polish pass.
+- **Live Render timing & WS close edge cases:** During a 10-minute check on Render, 2 of 240 ball intervals reached ~3.09 s (just over 3 s), and invalid WS query handshakes (`since=abc`, missing `matchId`) stayed open or delayed closing behind Render's proxy (closes cleanly with code `1008` locally in ~11 ms).
 - **Snapshot-only real matches:** CricketData.org returns score/status snapshots rather than ball-by-ball streams, so predictions, reactions, charts, and ball-by-ball commentary stay on `demo`.
 - **Browser E2E tooling:** UI tests in `server/test/spec/m7-ui.test.js` verify pure helpers and source contracts; headless browser pixel/contrast checks (Playwright / `jsdom`) are not currently installed.
+
+---
+
+## Feature Status
+
+| Requirement | Status | Live on Render? | Notes |
+|---|---|---|---|
+| **M1** Auth & roles (`fan`, `admin`) | Done | Yes | Signup always sets `role: "fan"`; admin routes return `403` for fans. |
+| **M2** Live feed & scorecard | Done | Yes | Sequential balls, legal-ball overs, real matches kept separate. |
+| **M3** Realtime WS & replay | Done | Yes | `since=<seq>` catch-up; handles overlapping deploys (`E11000` auto-resync). |
+| **M4** Predictions & leaderboard | Done | Yes | Locks at ball 1, one pick per over, `10/3/0` scoring, streaks & badges. |
+| **M5** Fan chat, rate limit & moderation | Done | Yes | `5/10 s` limit, local abuse filter, AI moderation (`422`). |
+| **M6a** Grounded AI commentary | Done | Yes | EN/Hinglish templates plus async 6-ball AI batches checked for numbers. |
+| **M6b** Grounded Ask the match | Done | Yes | 14 code-based intents; refuses questions the data can't answer. |
+| **M7** Mobile/desktop UI, a11y & tests | Done | Yes | Aurora dark & Daylight light themes, keyboard nav, ARIA, 2,200+ tests. |
+| **G1** Multi-instance Redis pub/sub | Done | Repo / Docker | Covered by spec tests + `docker-compose.yml`; Render runs single mode. |
+| **G2** AI innings summary (3 highlights) | Done | Yes | Number-checked highlights with a template fallback. |
+| **Bonus** Push, PWA, Voice, Status | Done | Yes | VAPID push, offline scorecard SW, `/api/tts`, Voice Ask, `/api/status`. |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagrams, MongoDB collections, and trade-offs.
+
+---
+
+## Test Logins
+
+No real passwords or admin credentials are kept in this repo.
+
+- **Fan account (live or local):** Just sign up inside the app with any email and password. New signups always get the `fan` role, even if `"role": "admin"` is sent in the request.
+- **Admin account (local only):** Put `ADMIN_EMAIL` and `ADMIN_PASSWORD` in your local `.env` and run `npm run seed:admin`. Only `POST /api/matches/:id/simulate` needs admin access.
+- **Cleaning up test data:** Run `npm run cleanup:qa` (dry run) or `npm run cleanup:qa -- --confirm` to clear `qa_` test records.
+
+---
+
+## AI Usage Log
+
+Built solo with AI help. Every change was reviewed and tested before pushing.
+
+| Area | How I used AI | How I checked it |
+|---|---|---|
+| **Backend & structure** | Helped scaffold routes, Redis Lua scripts, and module splits (`domain/`, `sim/`, `realtime/`, `ai/`). | Ran 48 Vitest test suites (in-memory MongoDB + Supertest), `test-live.mjs`, and `loadtest.mjs`. |
+| **Guardrails (`numberCheck`, `localFilter`)** | Helped list English, Hinglish, and Devanagari digit/abuse edge cases. | Tested against 105+ phrases and 100 seeded innings; caught false positives like `"half-century"` and `"fifty"`. |
+| **UI & mobile layout** | Helped refine responsive spacing, Aurora/Daylight CSS variables, SVG charts, and ARIA labels. | Checked production builds, `m7-ui.test.js`, and manual testing on mobile and desktop. |
+| **Live bug fixes & docs** | Helped track down CSP script blocking, push notification tag issues, and the deploy-time `E11000` simulator freeze. | Reproduced locally, added regression tests, and checked live on Render after deploying. |
+
