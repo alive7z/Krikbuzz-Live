@@ -196,7 +196,54 @@ export default function Match({
   const [nameDraft, setNameDraft] = useState('');
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [toolbarTip, setToolbarTip] = useState(null);
   const profileMenuRef = useRef(null);
+  const toolbarRef = useRef(null);
+  const toolbarTipTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (toolbarTipTimerRef.current) {
+        clearTimeout(toolbarTipTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showMobileToolbarTip(event) {
+    if (typeof window === 'undefined' || window.innerWidth >= 768) return;
+    const btn = event.target?.closest?.('button');
+    const toolbar = toolbarRef.current;
+    if (!btn || !toolbar || !toolbar.contains(btn)) return;
+
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const centerX = btnRect.left - toolbarRect.left + btnRect.width / 2;
+
+    // Wait one frame so toggle buttons expose their updated aria-label.
+    window.requestAnimationFrame(() => {
+      const raw = (btn.getAttribute('aria-label') || btn.getAttribute('title') || '').trim();
+      if (!raw) return;
+      let label = raw;
+      if (/mute match sound/i.test(raw)) label = 'Sound on';
+      else if (/enable match sound/i.test(raw)) label = 'Sound off';
+      else if (/turn off voice/i.test(raw)) label = 'Voice on';
+      else if (/turn on voice/i.test(raw)) label = 'Voice off';
+      else if (/telemetry|status/i.test(raw)) label = 'Status';
+      else if (/turn off.*push|disable.*alert/i.test(raw)) label = 'Alerts on';
+      else if (/turn on.*push|enable.*alert/i.test(raw)) label = 'Alerts off';
+      else if (/light theme/i.test(raw)) label = 'Dark theme';
+      else if (/dark theme/i.test(raw)) label = 'Light theme';
+
+      if (toolbarTipTimerRef.current) {
+        clearTimeout(toolbarTipTimerRef.current);
+      }
+      setToolbarTip({ label, left: centerX });
+      toolbarTipTimerRef.current = setTimeout(() => {
+        setToolbarTip(null);
+        toolbarTipTimerRef.current = null;
+      }, 1600);
+    });
+  }
 
   const [balls, setBalls] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -726,7 +773,7 @@ export default function Match({
             lastSoundAtRef.current = nowMs;
             playMatchSound(soundEvent);
           }
-          // Speak strictly ONCE per fresh live demo ball seq — never replay, dupes, or background demo.
+          // Speak each new live demo ball once — skip replays and duplicates.
           if (
             voiceEnabledRef.current &&
             !viewingRealRef.current &&
@@ -1283,7 +1330,7 @@ export default function Match({
               </span>
               {displayedMatch?.source !== 'cricketdata' && (
                 <span
-                  className="inline-flex items-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap"
+                  className="hidden sm:inline-flex items-center text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap"
                   style={{
                     border: '1px solid var(--kb-border-strong)',
                     backgroundColor: 'var(--kb-bg-elevated)',
@@ -1316,7 +1363,29 @@ export default function Match({
           </div>
 
           <div className="flex items-center gap-[var(--kb-space-2)] shrink-0">
-            <div className="kb-header-toolbar" role="group" aria-label="Match controls">
+            <div
+              ref={toolbarRef}
+              onClick={showMobileToolbarTip}
+              className="relative kb-header-toolbar"
+              role="group"
+              aria-label="Match controls"
+            >
+              {toolbarTip && (
+                <span
+                  aria-hidden="true"
+                  className="md:hidden pointer-events-none absolute top-full mt-1.5 z-50 px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap border kb-commentary-fade"
+                  style={{
+                    left: `${toolbarTip.left}px`,
+                    transform: 'translateX(-50%)',
+                    backgroundColor: 'var(--kb-card)',
+                    borderColor: 'var(--kb-border-strong)',
+                    color: 'var(--kb-text)',
+                    boxShadow: 'var(--kb-control-shadow)',
+                  }}
+                >
+                  {toolbarTip.label}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleToggleSound}
