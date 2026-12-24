@@ -22,62 +22,23 @@ export default function Chat({
   onOpenAuth,
   onMessageSent,
   onUnauthorized,
+  scrollToLatestKey = 0,
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
   const listRef = useRef(null);
-  const cardRef = useRef(null);
-  const [composerSticky, setComposerSticky] = useState(false);
 
-  // Mobile: keep composer in normal flow while above Fan Chat.
-  // Once Fan Chat shows a portion of messages on top, stick it above the footer.
-  // At the bottom of the card, CSS sticky releases it naturally.
+  // Scroll only the inner chat list to the latest message — never hijack page scroll.
   useEffect(() => {
-    const updateSticky = () => {
-      if (typeof window === 'undefined' || window.innerWidth >= 1024) {
-        setComposerSticky(false);
-        return;
-      }
-
-      const card = cardRef.current;
-      if (!card) return;
-
-      const footerEl = document.querySelector('nav[aria-label="Match sections"]');
-      const footerHeight = footerEl?.getBoundingClientRect().height ?? 68;
-      const cardRect = card.getBoundingClientRect();
-
-      const enoughChatVisible = cardRect.top <= window.innerHeight - footerHeight - 220;
-      const beforeCardBottom = cardRect.bottom > window.innerHeight - footerHeight;
-      setComposerSticky(enoughChatVisible && beforeCardBottom);
-    };
-
-    let rafId = null;
-    const onScroll = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        updateSticky();
-      });
-    };
-
-    updateSticky();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [user, messages.length]);
-
-  // Scroll only the inner chat list — never scrollIntoView (which jumps the whole page).
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
+    const rafId = requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [messages.length, scrollToLatestKey]);
 
   const remaining = MAX_MESSAGE_LENGTH - text.length;
 
@@ -145,14 +106,9 @@ export default function Chat({
     sendMessage();
   }
 
-  const composerPositionClass = composerSticky
-    ? 'sticky bottom-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px))] lg:bottom-0 z-10'
-    : 'relative lg:sticky lg:bottom-0 lg:z-10';
-
   return (
     <div
-      ref={cardRef}
-      className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] flex flex-col gap-[var(--kb-space-4)]"
+      className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] flex flex-col gap-[var(--kb-space-4)] max-lg:h-[calc(100dvh-var(--kb-header-height)-var(--kb-bottom-nav-height)-1.5rem)]"
     >
       <div
         className="flex items-center justify-between gap-[var(--kb-space-2)] pb-3 border-b"
@@ -206,7 +162,7 @@ export default function Chat({
 
       <div
         ref={listRef}
-        className="flex-1 lg:overflow-y-auto kb-dark-scroll space-y-[var(--kb-space-2)] pr-1 lg:max-h-[22rem]"
+        className="flex-1 min-h-0 overflow-y-auto kb-dark-scroll space-y-2 pr-1 lg:max-h-[22rem]"
         style={{ minHeight: '12rem' }}
         aria-live="polite"
         aria-label="Fan chat messages"
@@ -261,18 +217,17 @@ export default function Chat({
             </p>
           </div>
         ) : (
-          <ul className="space-y-2.5 list-none m-0 p-0">
+          <ul className="space-y-2 list-none m-0 p-0">
             {messages.map((msg) => {
               const isMine = user && msg.userId === user.id;
-              const initial = (msg.name || '?').trim().charAt(0).toUpperCase();
               return (
                 <li
                   key={msg.id}
                   className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl border ${
-                      isMine ? 'rounded-tr-md' : 'rounded-tl-md'
+                    className={`w-[82%] max-w-[19rem] px-3 py-1.5 rounded-xl border ${
+                      isMine ? 'rounded-tr-sm' : 'rounded-tl-sm'
                     }`}
                     style={
                       isMine
@@ -286,28 +241,14 @@ export default function Chat({
                           }
                     }
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
-                        {!isMine && (
-                          <span
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold shrink-0"
-                            style={{
-                              backgroundColor: 'var(--kb-skeleton-strong)',
-                              color: 'var(--kb-text-secondary)',
-                            }}
-                            aria-hidden="true"
-                          >
-                            {initial}
-                          </span>
-                        )}
-                        <span
-                          className="text-[11px] font-semibold truncate"
-                          style={{
-                            color: isMine ? 'var(--kb-bat-text)' : 'var(--kb-text-secondary)',
-                          }}
-                        >
-                          {isMine ? 'You' : msg.name}
-                        </span>
+                    <div className="flex items-center justify-between gap-2 min-h-[1rem]">
+                      <span
+                        className="text-[11px] font-semibold truncate"
+                        style={{
+                          color: isMine ? 'var(--kb-bat-text)' : 'var(--kb-text-secondary)',
+                        }}
+                      >
+                        {isMine ? 'You!' : msg.name}
                       </span>
                       <span
                         className="text-[10px] shrink-0"
@@ -320,7 +261,7 @@ export default function Chat({
                       </span>
                     </div>
                     <p
-                      className="mt-1 text-sm leading-relaxed"
+                      className="mt-0.5 text-[13px] leading-snug"
                       style={{
                         color: 'var(--kb-text)',
                         overflowWrap: 'anywhere',
@@ -336,10 +277,10 @@ export default function Chat({
         )}
       </div>
 
-      {/* Composer or login CTA (sticks only after Fan Chat shows messages on top; releases at card bottom) */}
+      {/* Composer or login CTA pinned neatly at the bottom of the fixed-height card */}
       {!user ? (
         <div
-          className={`mt-auto ${composerPositionClass} -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)]`}
+          className="mt-auto shrink-0 -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)]"
           style={{
             backgroundColor: 'var(--kb-card)',
             borderColor: 'var(--kb-border)',
@@ -388,7 +329,7 @@ export default function Chat({
       ) : (
         <form
           onSubmit={handleSubmit}
-          className={`mt-auto ${composerPositionClass} -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)] space-y-[var(--kb-space-2)]`}
+          className="mt-auto shrink-0 -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)] space-y-[var(--kb-space-2)]"
           style={{
             backgroundColor: 'var(--kb-card)',
             borderColor: 'var(--kb-border)',
