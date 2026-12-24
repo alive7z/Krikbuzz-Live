@@ -4,6 +4,11 @@ import {
   filterBalls,
   groupBallsByOver,
 } from '../utils/matchState.js';
+import {
+  getVoiceState,
+  stopVoiceCommentary,
+  subscribeVoiceState,
+} from '../utils/voiceCommentary.js';
 
 const DEFAULT_VISIBLE_OVERS = 2;
 const LANG_STORAGE_KEY = 'krikbuzz_lang';
@@ -115,6 +120,9 @@ export default function BallFeed({
   const [showAllOvers, setShowAllOvers] = useState(false);
   const [filterKey, setFilterKey] = useState('all');
   const [lang, setLang] = useState(readStoredLang);
+  const [voiceState, setVoiceState] = useState(getVoiceState);
+
+  useEffect(() => subscribeVoiceState(setVoiceState), []);
 
   function handleLangChange(nextLang) {
     setLang(nextLang);
@@ -232,24 +240,86 @@ export default function BallFeed({
         </div>
 
         <div className="flex items-center gap-2">
-          {typeof onSpeakLatest === 'function' && (
-            <button
-              type="button"
-              onClick={() => onSpeakLatest(lang)}
-              className="kb-focusable inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
-              style={{
-                minHeight: '2rem',
-                backgroundColor: 'var(--kb-bg-elevated)',
-                border: '1px solid var(--kb-border-strong)',
-                color: 'var(--kb-text)',
-                cursor: 'pointer',
-              }}
-              aria-label="Speak latest ball commentary"
-            >
-              <span aria-hidden="true">▶</span>
-              <span>Speak Latest</span>
-            </button>
-          )}
+          {typeof onSpeakLatest === 'function' && (() => {
+            const isLoading = voiceState.status === 'loading';
+            const isPlaying = voiceState.status === 'playing';
+            const isError = voiceState.status === 'error';
+            const activeStyle = isPlaying
+              ? {
+                  backgroundImage: 'var(--kb-accent-gradient)',
+                  backgroundColor: 'transparent',
+                  border: '1px solid transparent',
+                  color: 'var(--kb-on-accent)',
+                  boxShadow: 'var(--kb-accent-glow)',
+                }
+              : isLoading
+                ? {
+                    backgroundColor: 'var(--kb-bat-tint)',
+                    border: '1px solid var(--kb-bat-border)',
+                    color: 'var(--kb-bat-text)',
+                  }
+                : isError
+                  ? {
+                      backgroundColor: 'var(--kb-wicket-tint)',
+                      border: '1px solid var(--kb-wicket-border)',
+                      color: 'var(--kb-wicket-red)',
+                    }
+                  : {
+                      backgroundColor: 'var(--kb-bg-elevated)',
+                      border: '1px solid var(--kb-border-strong)',
+                      color: 'var(--kb-text)',
+                    };
+
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isPlaying || isLoading) {
+                    stopVoiceCommentary();
+                    return;
+                  }
+                  onSpeakLatest(lang);
+                }}
+                aria-pressed={isPlaying || isLoading}
+                aria-busy={isLoading}
+                className="kb-focusable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold active:scale-95 transition-all"
+                style={{
+                  minHeight: '2.15rem',
+                  cursor: 'pointer',
+                  ...activeStyle,
+                }}
+                aria-label={
+                  isPlaying
+                    ? 'Stop voice commentary'
+                    : isLoading
+                      ? 'Loading voice commentary'
+                      : 'Speak latest ball commentary'
+                }
+              >
+                {isLoading ? (
+                  <>
+                    <span className="kb-spinner" style={{ width: '0.75rem', height: '0.75rem' }} aria-hidden="true" />
+                    <span>Loading…</span>
+                  </>
+                ) : isPlaying ? (
+                  <>
+                    <span aria-hidden="true">■</span>
+                    <span>Stop</span>
+                  </>
+                ) : isError ? (
+                  <>
+                    <span aria-hidden="true">!</span>
+                    <span>{voiceState.error || 'Unavailable'}</span>
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true">▶</span>
+                    <span>Speak Latest</span>
+                  </>
+                )}
+              </button>
+            );
+          })()}
 
           <div
             role="group"

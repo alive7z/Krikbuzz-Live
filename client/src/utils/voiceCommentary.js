@@ -12,6 +12,47 @@ let activeObjectUrl = null;
 let playbackToken = 0;
 let isPlayingOrFetching = false;
 let pendingLatest = null; // Single-slot queue: skips intermediate balls, keeps only the latest.
+let errorResetTimer = null;
+let voiceState = { status: 'idle', error: '' };
+const stateListeners = new Set();
+
+function emitVoiceState(next) {
+  voiceState = next;
+  for (const listener of stateListeners) {
+    try {
+      listener(voiceState);
+    } catch {
+      // Ignore listener errors.
+    }
+  }
+}
+
+export function getVoiceState() {
+  return voiceState;
+}
+
+export function subscribeVoiceState(listener) {
+  if (typeof listener !== 'function') return () => {};
+  stateListeners.add(listener);
+  listener(voiceState);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
+
+function setErrorState(message) {
+  if (errorResetTimer) {
+    clearTimeout(errorResetTimer);
+    errorResetTimer = null;
+  }
+  emitVoiceState({ status: 'error', error: message });
+  errorResetTimer = setTimeout(() => {
+    errorResetTimer = null;
+    if (voiceState.status === 'error') {
+      emitVoiceState({ status: 'idle', error: '' });
+    }
+  }, 2600);
+}
 
 export function isVoiceCommentarySupported(win = typeof window !== 'undefined' ? window : undefined) {
   return Boolean(win && typeof win.Audio === 'function');
@@ -72,6 +113,10 @@ export function stopVoiceCommentary() {
   playbackToken += 1;
   pendingLatest = null;
   isPlayingOrFetching = false;
+  if (errorResetTimer) {
+    clearTimeout(errorResetTimer);
+    errorResetTimer = null;
+  }
   if (activeAbortController) {
     try {
       activeAbortController.abort();
@@ -81,9 +126,10 @@ export function stopVoiceCommentary() {
     activeAbortController = null;
   }
   releaseActiveAudio();
+  emitVoiceState({ status: 'idle', error: '' });
 }
 
-function finishAndPlayNext(myToken) {
+function finishAndPlayNext(myToken, keepError = false) {
   if (myToken !== playbackToken) return;
   releaseActiveAudio();
   activeAbortController = null;
@@ -93,13 +139,23 @@ function finishAndPlayNext(myToken) {
     const next = pendingLatest;
     pendingLatest = null;
     startPlayback(next.text, next.lang, next.token);
+    return;
+  }
+
+  if (!keepError) {
+    emitVoiceState({ status: 'idle', error: '' });
   }
 }
 
 function startPlayback(text, lang, token) {
+  if (errorResetTimer) {
+    clearTimeout(errorResetTimer);
+    errorResetTimer = null;
+  }
   isPlayingOrFetching = true;
   playbackToken += 1;
   const myToken = playbackToken;
+  emitVoiceState({ status: 'loading', error: '' });
 
   const controller = new AbortController();
   activeAbortController = controller;
@@ -118,14 +174,22 @@ function startPlayback(text, lang, token) {
 
       if (myToken !== playbackToken) return;
       if (!res.ok) {
-        finishAndPlayNext(myToken);
+        const msg =
+          res.status === 429
+            ? 'Limit hit'
+            : res.status === 401
+              ? 'Log in'
+              : 'Unavailable';
+        setErrorState(msg);
+        finishAndPlayNext(myToken, true);
         return;
       }
 
       const blob = await res.blob();
       if (myToken !== playbackToken) return;
       if (!blob || blob.size === 0) {
-        finishAndPlayNext(myToken);
+        setErrorState('Unavailable');
+        finishAndPlayNext(myToken, true);
         return;
       }
 
@@ -138,13 +202,18 @@ function startPlayback(text, lang, token) {
         finishAndPlayNext(myToken);
       };
       audio.onerror = () => {
-        finishAndPlayNext(myToken);
+        setErrorState('Audio failed');
+        finishAndPlayNext(myToken, true);
       };
 
       await audio.play();
+      if (myToken === playbackToken) {
+        emitVoiceState({ status: 'playing', error: '' });
+      }
     } catch (err) {
       if (myToken !== playbackToken || err?.name === 'AbortError') return;
-      finishAndPlayNext(myToken);
+      setErrorState(err?.name === 'NotAllowedError' ? 'Tap again' : 'Unavailable');
+      finishAndPlayNext(myToken, true);
     } finally {
       if (activeAbortController === controller) {
         activeAbortController = null;
