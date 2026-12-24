@@ -80,7 +80,7 @@ export default function Leaderboard({
 
   return (
     <section
-      className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)]"
+      className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] flex flex-col"
       aria-labelledby="leaderboard-heading"
     >
       <div className="flex items-center justify-between gap-[var(--kb-space-2)] mb-[var(--kb-space-4)]">
@@ -99,7 +99,7 @@ export default function Leaderboard({
         </span>
       </div>
 
-      <div className="overflow-x-auto kb-dark-scroll space-y-2" role="table" aria-label="Prediction leaderboard">
+      <div className="flex-1 pb-4 overflow-x-auto kb-dark-scroll space-y-2" role="table" aria-label="Prediction leaderboard">
         {/* Column headers */}
         <div
           role="row"
@@ -253,6 +253,17 @@ export default function Leaderboard({
             );
           })}
         </div>
+      </div>
+
+      <div
+        className="mt-auto pt-3.5 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium"
+        style={{
+          borderColor: 'var(--kb-border)',
+          color: 'var(--kb-text-muted)',
+        }}
+      >
+        <span>10 pts exact · 3 pts adjacent</span>
+        <span>Updated live each over</span>
       </div>
     </section>
   );
