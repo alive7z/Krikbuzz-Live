@@ -2,7 +2,7 @@
 
 A real-time T20 cricket companion built for fans who want live scores, ball-by-ball commentary, next-over predictions, moderated chat, match Q&A, and charts — without stale numbers, missed balls on reconnect, or made-up AI stats.
 
-**Live demo:** https://krikbuzz-live-1-k11t.onrender.com
+**Live demo:** https://krikbuzz-live-1-k11t.onrender.com/
 
 > **Honest data note:** The live `demo` match is a **simulated T20 game** using **fictional player names** so it runs non-stop every 2.5 seconds. When CricketData.org is configured, real matches are fetched by the backend, cached in MongoDB, labelled read-only, and kept strictly separate from `demo` (grouped by **T20 / ODI / Test** with **LIVE / Upcoming / Finished** status).
 
