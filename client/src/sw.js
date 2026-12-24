@@ -54,12 +54,13 @@ self.addEventListener('push', (event) => {
       .showNotification(payload.title, {
         body: payload.body,
         tag: payload.tag,
+        renotify: true,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
         data: { url: '/' },
       })
-      .catch(() => {
-        // Ignore if notification permission was revoked in the browser.
+      .catch((err) => {
+        console.warn('[sw] showNotification skipped:', err?.message || err);
       })
   );
 });
