@@ -1,3 +1,4 @@
+// Displays the 3-highlight summary saved at the end of an innings.
 export default function InningsSummaryCard({
   summary,
   currentCycle = null,

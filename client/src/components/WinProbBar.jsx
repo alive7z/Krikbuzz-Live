@@ -1,5 +1,6 @@
 import TeamFlag from './TeamFlag.jsx';
 
+// Shows the match win probability split calculated by the backend model.
 export default function WinProbBar({ winProbability, innings = 1 }) {
   if (
     !winProbability ||

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
+// Login and signup form shown when a fan opens auth from the match screen.
 export default function Login({
   initialMode = 'login',
   onLogin,

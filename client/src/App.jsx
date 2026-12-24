@@ -3,6 +3,7 @@ import { useAuth } from './hooks/useAuth.js';
 import Login from './pages/Login.jsx';
 import Match from './pages/Match.jsx';
 
+// Top-level router switching between the live match screen and auth page.
 export default function App() {
   const { token, user, loading, login, signup, updateName, logout } = useAuth();
   const [view, setView] = useState('match'); // 'match' | 'login' | 'signup'

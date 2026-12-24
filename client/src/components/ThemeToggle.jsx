@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { applyTheme, getActiveTheme } from '../utils/theme.js';
 
+// Button that flips between Aurora dark and Daylight light themes.
 export default function ThemeToggle({ className = '' }) {
   const [theme, setTheme] = useState(getActiveTheme);
 

@@ -11,6 +11,7 @@ async function parseJsonSafe(res) {
   }
 }
 
+// Manages the saved JWT token and keeps the current user in sync with /api/auth.
 export function useAuth() {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState(null);
