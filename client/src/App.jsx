@@ -4,7 +4,7 @@ import Login from './pages/Login.jsx';
 import Match from './pages/Match.jsx';
 
 export default function App() {
-  const { token, user, loading, login, signup, logout } = useAuth();
+  const { token, user, loading, login, signup, updateName, logout } = useAuth();
   const [view, setView] = useState('match'); // 'match' | 'login' | 'signup'
   const [activeTab, setActiveTab] = useState('live');
 
@@ -45,6 +45,7 @@ export default function App() {
       user={user}
       authLoading={loading}
       onOpenAuth={handleOpenAuth}
+      onUpdateName={updateName}
       onLogout={handleLogout}
     />
   );

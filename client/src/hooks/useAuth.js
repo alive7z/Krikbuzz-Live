@@ -101,6 +101,34 @@ export function useAuth() {
     [authenticate]
   );
 
+  const updateName = useCallback(
+    async (name) => {
+      if (!token) throw new Error('Please log in again.');
+      const res = await fetch(apiUrl('/api/auth/me'), {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name }),
+      });
+
+      if (res.status === 401) {
+        clearSession();
+        throw new Error('Session expired. Please log in again.');
+      }
+
+      const data = await parseJsonSafe(res);
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not update name.');
+      }
+
+      setUser(data);
+      return data;
+    },
+    [token, clearSession]
+  );
+
   const logout = useCallback(() => {
     clearSession();
     setAuthError('');
@@ -115,6 +143,7 @@ export function useAuth() {
     error: authError,
     login,
     signup,
+    updateName,
     logout,
     clearError,
   };

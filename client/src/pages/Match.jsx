@@ -161,6 +161,7 @@ export default function Match({
   user,
   authLoading,
   onOpenAuth,
+  onUpdateName,
   onLogout,
 }) {
   const desktopTabRefs = useRef([]);
@@ -190,6 +191,12 @@ export default function Match({
   const [matchError, setMatchError] = useState('');
   const [offlineSnapshotMeta, setOfflineSnapshotMeta] = useState(null);
   const [showCompactBar, setShowCompactBar] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const profileMenuRef = useRef(null);
 
   const [balls, setBalls] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -242,6 +249,30 @@ export default function Match({
       stopVoiceCommentary();
     };
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+        setEditingName(false);
+        setNameError('');
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setEditingName(false);
+        setNameError('');
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   function handleToggleSound() {
     const next = !soundEnabled;
@@ -1351,27 +1382,186 @@ export default function Match({
                 ...
               </span>
             ) : user ? (
-              <>
-                <span
-                  className="hidden sm:inline text-xs sm:text-sm font-medium truncate max-w-[8rem] md:max-w-[10rem]"
-                  style={{ color: 'var(--kb-text)' }}
-                  title={user.name}
-                >
-                  {user.name}
-                </span>
+              <div className="relative" ref={profileMenuRef}>
                 <button
                   type="button"
-                  onClick={onLogout}
-                  className="kb-btn-secondary"
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-label={`Profile menu for ${user.name}`}
+                  title={user.name}
+                  className="kb-focusable inline-flex items-center justify-center rounded-full font-bold text-sm shrink-0"
                   style={{
-                    padding: 'var(--kb-space-1) var(--kb-space-3)',
-                    fontSize: '0.8125rem',
-                    minHeight: '2.25rem',
+                    width: '2.25rem',
+                    height: '2.25rem',
+                    backgroundImage: 'var(--kb-accent-gradient)',
+                    color: 'var(--kb-on-accent)',
+                    border: 'none',
+                    cursor: 'pointer',
                   }}
                 >
-                  Log out
+                  {(user.name || 'U').trim().slice(0, 1).toUpperCase()}
                 </button>
-              </>
+
+                {profileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-64 rounded-xl border p-3 shadow-lg z-50 space-y-2.5"
+                    style={{
+                      backgroundColor: 'var(--kb-card)',
+                      borderColor: 'var(--kb-border-strong)',
+                    }}
+                  >
+                    <div className="px-1 min-w-0">
+                      <p
+                        className="text-sm font-bold truncate"
+                        style={{ color: 'var(--kb-text)' }}
+                      >
+                        {user.name}
+                      </p>
+                      {user.email && (
+                        <p
+                          className="text-xs truncate"
+                          style={{ color: 'var(--kb-text-secondary)' }}
+                        >
+                          {user.email}
+                        </p>
+                      )}
+                    </div>
+
+                    {editingName ? (
+                      <form
+                        className="space-y-2 pt-1 border-t"
+                        style={{ borderColor: 'var(--kb-border)' }}
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const trimmed = nameDraft.trim();
+                          if (trimmed.length < 1 || trimmed.length > 40) {
+                            setNameError('Enter a name between 1 and 40 characters.');
+                            return;
+                          }
+                          setNameSaving(true);
+                          setNameError('');
+                          try {
+                            await onUpdateName?.(trimmed);
+                            setEditingName(false);
+                            fetchLeaderboard();
+                          } catch (err) {
+                            setNameError(err.message || 'Could not update name.');
+                          } finally {
+                            setNameSaving(false);
+                          }
+                        }}
+                      >
+                        <label htmlFor="profile-name-input" className="sr-only">
+                          New display name
+                        </label>
+                        <input
+                          id="profile-name-input"
+                          type="text"
+                          value={nameDraft}
+                          onChange={(e) => {
+                            setNameDraft(e.target.value);
+                            if (nameError) setNameError('');
+                          }}
+                          maxLength={40}
+                          autoFocus
+                          disabled={nameSaving}
+                          placeholder="Your display name"
+                          className="kb-input"
+                          style={{
+                            padding: '0.45rem 0.65rem',
+                            fontSize: '0.875rem',
+                          }}
+                        />
+                        {nameError && (
+                          <p
+                            className="text-xs"
+                            role="alert"
+                            style={{ color: 'var(--kb-notice-text)' }}
+                          >
+                            {nameError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={nameSaving || !nameDraft.trim()}
+                            className="kb-btn-primary flex-1"
+                            style={{
+                              minHeight: '2.15rem',
+                              padding: '0 0.75rem',
+                              fontSize: '0.8125rem',
+                            }}
+                          >
+                            {nameSaving ? 'Saving...' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={nameSaving}
+                            onClick={() => {
+                              setEditingName(false);
+                              setNameError('');
+                            }}
+                            className="kb-btn-secondary"
+                            style={{
+                              minHeight: '2.15rem',
+                              padding: '0 0.75rem',
+                              fontSize: '0.8125rem',
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="space-y-1.5 pt-1 border-t" style={{ borderColor: 'var(--kb-border)' }}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setNameDraft(user.name || '');
+                            setNameError('');
+                            setEditingName(true);
+                          }}
+                          className="kb-focusable w-full rounded-full font-semibold inline-flex items-center justify-center transition-opacity hover:opacity-90"
+                          style={{
+                            minHeight: '2.25rem',
+                            fontSize: '0.8125rem',
+                            backgroundImage: 'var(--kb-accent-gradient)',
+                            border: 'none',
+                            color: 'var(--kb-on-accent)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Change name
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            setEditingName(false);
+                            setNameError('');
+                            onLogout();
+                          }}
+                          className="kb-focusable w-full rounded-full font-semibold inline-flex items-center justify-center transition-opacity hover:opacity-90"
+                          style={{
+                            minHeight: '2.25rem',
+                            fontSize: '0.8125rem',
+                            backgroundColor: 'var(--kb-live-red-dark)',
+                            border: 'none',
+                            color: 'var(--kb-on-accent)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Log out
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
