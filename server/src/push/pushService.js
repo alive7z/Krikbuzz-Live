@@ -200,7 +200,7 @@ export function createPushService({
             payload: {
               title: 'WICKET!',
               body: `${playerOut} out (${kind})${scoreLabel}`,
-              tag: `kb-wicket-${matchId}-${cycle}-${innings}`,
+              tag: `kb-wicket-${matchId}-${cycle}-${innings}-${ball.seq}`,
             },
           })
         );
