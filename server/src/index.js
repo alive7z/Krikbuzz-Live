@@ -49,8 +49,8 @@ function getBallIntervalRange() {
     }
   }
 
-  // Default 2.5s simulated live pace.
-  return { intervalMinMs: 2500, intervalMaxMs: 2500 };
+  // Default 2.0–2.2s simulated live pace (headroom under the 3s rule).
+  return { intervalMinMs: 2000, intervalMaxMs: 2200 };
 }
 
 function parseTrustProxy(raw) {
