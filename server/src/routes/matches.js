@@ -131,7 +131,14 @@ export function createMatchesRouter({ clockFn = () => Date.now() } = {}) {
 
   router.get('/', async (req, res, next) => {
     try {
-      const docs = await Match.find({}).sort({ _id: 1 }).lean();
+      const docs = await Match.find({ source: { $ne: 'cricketdata' } })
+        .sort({ _id: 1 })
+        .lean();
+      docs.sort((a, b) => {
+        if (a._id === 'demo') return -1;
+        if (b._id === 'demo') return 1;
+        return 0;
+      });
       return res.status(200).json({ matches: docs.map(toPublicMatch) });
     } catch (err) {
       return next(err);
@@ -321,7 +328,7 @@ export function createMatchesRouter({ clockFn = () => Date.now() } = {}) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
-      cursor = Ball.find({ matchId, seq: { $gt: since } })
+      cursor = Ball.find({ matchId, seq: { $gt: since }, kind: { $ne: 'snapshot' } })
         .sort({ seq: 1 })
         .lean()
         .cursor();

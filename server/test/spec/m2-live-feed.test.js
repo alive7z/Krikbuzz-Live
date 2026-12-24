@@ -208,4 +208,101 @@ describe('M2 Spec: Live Feed Engine, Replay Parity & /balls Edge Cases', () => {
       expect(res.body.balls.at(-1).seq).toBe(storedCount);
     });
   });
+
+  describe('GET /api/matches filtering and snapshot exclusion', () => {
+    let mongoServer;
+    let app;
+
+    beforeAll(async () => {
+      mongoServer = await startInMemoryMongo();
+      await Match.insertMany([
+        { ...DEMO_MATCH_SEED, _id: 'aaa-sim', cycle: 1, lastSeq: 0, state: null, source: 'simulator' },
+        { ...DEMO_MATCH_SEED, _id: 'real-1', cycle: 1, lastSeq: 0, state: null, source: 'cricketdata', externalId: 'ext-1' },
+        { ...DEMO_MATCH_SEED, _id: 'demo', cycle: 1, lastSeq: 2, state: null, source: 'simulator' },
+      ]);
+      await Ball.insertMany([
+        {
+          matchId: 'demo',
+          seq: 1,
+          cycle: 1,
+          innings: 1,
+          over: 1,
+          ball: 1,
+          kind: 'ball',
+          batter: 'A. Sharma',
+          bowler: 'R. Khan',
+          runs: 1,
+          batRuns: 1,
+          extraRuns: 0,
+          extraType: null,
+          legal: true,
+          wicket: null,
+          score: { runs: 1, wickets: 0, overs: '0.1', runRate: 6 },
+          commentary: 'Single to start.',
+          ts: 1_700_000_000_000,
+        },
+        {
+          matchId: 'demo',
+          seq: 2,
+          cycle: 1,
+          innings: 1,
+          over: 1,
+          ball: 1,
+          kind: 'snapshot',
+          batter: '—',
+          bowler: '—',
+          runs: 0,
+          batRuns: 0,
+          extraRuns: 0,
+          extraType: null,
+          legal: false,
+          wicket: null,
+          score: { runs: 1, wickets: 0, overs: '0.1', runRate: 6 },
+          commentary: 'Score snapshot.',
+          ts: 1_700_000_001_000,
+        },
+        {
+          matchId: 'demo',
+          seq: 3,
+          cycle: 1,
+          innings: 1,
+          over: 1,
+          ball: 2,
+          kind: 'ball',
+          batter: 'A. Sharma',
+          bowler: 'R. Khan',
+          runs: 4,
+          batRuns: 4,
+          extraRuns: 0,
+          extraType: null,
+          legal: true,
+          wicket: null,
+          score: { runs: 5, wickets: 0, overs: '0.2', runRate: 15 },
+          commentary: 'Driven for four.',
+          ts: 1_700_000_002_500,
+        },
+      ]);
+      app = createApp({ jwtSecret: 'spec-m2-jwt-secret-key-32-chars!!' });
+    });
+
+    afterAll(async () => {
+      await stopInMemoryMongo(mongoServer);
+    });
+
+    test('GET /api/matches excludes cricketdata matches and puts demo first', async () => {
+      const res = await request(app).get('/api/matches');
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.matches)).toBe(true);
+      expect(res.body.matches.every((m) => m.source !== 'cricketdata')).toBe(true);
+      expect(res.body.matches.map((m) => m.id)).toEqual(['demo', 'aaa-sim']);
+    });
+
+    test('GET /api/matches/demo/balls never contains snapshot rows', async () => {
+      const res = await request(app).get('/api/matches/demo/balls?since=0');
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.balls)).toBe(true);
+      expect(res.body.balls.some((b) => b.kind === 'snapshot')).toBe(false);
+      expect(res.body.balls.map((b) => b.seq)).toEqual([1, 3]);
+    });
+  });
 });
