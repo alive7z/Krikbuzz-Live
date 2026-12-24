@@ -129,6 +129,8 @@ export function createPushService({
             } catch {
               // Ignore cleanup failure.
             }
+          } else {
+            console.warn('[push] delivery failed', status ? `(http_${status})` : '(network_error)');
           }
         }
       })
