@@ -4,7 +4,7 @@ A real-time T20 cricket companion built for fans who want live scores, ball-by-b
 
 **Live demo:** https://krikbuzz-live-1-k11t.onrender.com/
 
-> **Honest data note:** The live `demo` match is a **simulated T20 game** using **fictional player names** so it runs non-stop every 2.5 seconds. When CricketData.org is configured, real matches are fetched by the backend, cached in MongoDB, labelled read-only, and kept strictly separate from `demo` (grouped by **T20 / ODI / Test** with **LIVE / Upcoming / Finished** status).
+> **Honest data note:** The live `demo` match is a **simulated T20 game** using **fictional player names** so it runs non-stop every 2.0–2.2 seconds. When CricketData.org is configured, real matches are fetched by the backend, cached in MongoDB, labelled read-only, and kept strictly separate from `demo` (grouped by **T20 / ODI / Test** with **LIVE / Upcoming / Finished** status).
 
 ---
 
@@ -22,7 +22,7 @@ Most live sports demos look fine until someone drops their Wi-Fi, clicks twice o
 
 | Area | What you get |
 |---|---|
-| **Live Match Engine (`M2`, `M3`)** | Deterministic T20 state machine running a continuous 2.5 s `demo` loop across innings and cycles. Every ball gets a monotonic `seq`, streams safely from `/balls?since=` (no 1,000-row cap), and reaches fans over `WS /ws?matchId=demo&since=<seq>`. Emoji reactions (`four`, `six`, `wicket`, `fire`) are batched every 500 ms so spamming never hammers the DB. |
+| **Live Match Engine (`M2`, `M3`)** | Deterministic T20 state machine running a continuous 2.0–2.2 s `demo` loop across innings and cycles. Every ball gets a monotonic `seq`, streams safely from `/balls?since=` (no 1,000-row cap), and reaches fans over `WS /ws?matchId=demo&since=<seq>`. Emoji reactions (`four`, `six`, `wicket`, `fire`) are batched every 500 ms so spamming never hammers the DB. |
 | **Auth & Roles (`M1`)** | Email/password signup and login with `bcrypt` + JWT. Signup always forces `role: "fan"` on the server (role injection is ignored). Admin-only actions like `/simulate` enforce `403` for fans, and routes follow strict status order (`401 → 400 → 429 → 422 → 201`). |
 | **Next-Over Predictions (`M4`)** | Fans predict the next over's runs (`0-5`, `6-10`, or `11+`). The over locks automatically on ball 1 (including wides), one pick per fan per over, scored after the over (`10` exact, `3` adjacent bucket, `0` miss). Handles cycle rollovers, voided overs, and live leaderboard ties with streaks and badges (`Century Club`, `Half-Century`, `Consistent`, `Sharpshooter`, `On Fire`). |
 | **Moderated Fan Chat (`M5`)** | Real-time chat capped at 5 messages per 10 seconds (sliding window). Abuse is caught in two layers: a fast local filter (English, Hindi/Devanagari combining marks, Hinglish, leetspeak, spacing, zero-width tricks) followed by AI moderation. Blocked messages return `422`. |
