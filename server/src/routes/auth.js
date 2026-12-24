@@ -21,6 +21,10 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const updateNameSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(40, 'Name must be 40 characters or fewer'),
+});
+
 function createToken(user, jwtSecret) {
   return jwt.sign({ id: user._id.toString(), role: user.role }, jwtSecret, {
     expiresIn: JWT_EXPIRES_IN,
@@ -126,6 +130,27 @@ export function createAuthRouter({
   router.get('/me', requireAuth, async (req, res, next) => {
     try {
       const user = await User.findById(req.user.id);
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      return res.status(200).json(user.toPublicUser());
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.patch('/me', requireAuth, async (req, res, next) => {
+    try {
+      const parsed = updateNameSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: firstValidationMessage(parsed.error) });
+      }
+
+      const user = await User.findByIdAndUpdate(
+        req.user.id,
+        { $set: { name: parsed.data.name } },
+        { new: true }
+      );
       if (!user) {
         return res.status(401).json({ error: 'Authentication required' });
       }
