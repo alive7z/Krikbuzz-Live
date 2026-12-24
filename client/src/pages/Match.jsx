@@ -175,6 +175,7 @@ export default function Match({
   const viewingRealRef = useRef(false);
   const analyticsCycleRef = useRef(null);
   const [liveSubTab, setLiveSubTab] = useState('feed');
+  const [chatFocusKey, setChatFocusKey] = useState(0);
   const headerRef = useRef(null);
   const desktopSubTabsAnchorRef = useRef(null);
   const mobileSubTabsAnchorRef = useRef(null);
@@ -195,6 +196,7 @@ export default function Match({
   const [matchError, setMatchError] = useState('');
   const [offlineSnapshotMeta, setOfflineSnapshotMeta] = useState(null);
   const [showCompactBar, setShowCompactBar] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -771,6 +773,16 @@ export default function Match({
     return () => observer.disconnect();
   }, [loadingMatch]);
 
+  // Show the mobile scroll-to-top arrow after scrolling down a bit.
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 200);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const handleSocketEvent = useCallback(
     (msg) => {
       if (msg.type === 'ball') {
@@ -1090,6 +1102,7 @@ export default function Match({
         <Chat
           matchId={activeMatchId}
           messages={messages}
+          scrollToLatestKey={chatFocusKey}
           loading={loadingChat}
           error={chatError}
           onRetry={() => {
@@ -1236,6 +1249,9 @@ export default function Match({
   }
 
   function handleSelectMobileTab(tabId) {
+    if (tabId === 'chat') {
+      setChatFocusKey((k) => k + 1);
+    }
     if (tabId !== currentTab.id) {
       onTabChange(tabId);
     }
@@ -1393,7 +1409,7 @@ export default function Match({
 
   return (
     <div
-      className="min-h-screen flex flex-col pb-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px)+1rem)] lg:pb-[var(--kb-space-10)]"
+      className="min-h-screen flex flex-col pb-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px)+var(--kb-space-3))] lg:pb-[var(--kb-space-10)]"
       style={{ backgroundColor: 'var(--kb-bg)' }}
     >
       {/* Solid Sticky Top Header */}
@@ -1985,7 +2001,7 @@ export default function Match({
 
       {/* Main Content */}
       <main
-        className="mx-auto w-full flex-1 px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-4)] sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-4)] sm:space-y-[var(--kb-space-6)]"
+        className="mx-auto w-full flex-1 px-[var(--kb-space-3)] sm:px-[var(--kb-space-6)] pt-[var(--kb-space-4)] pb-0 sm:py-[var(--kb-space-6)] space-y-[var(--kb-space-4)] sm:space-y-[var(--kb-space-6)]"
         style={{ maxWidth: 'var(--kb-max-width)' }}
       >
         {matchError && (
@@ -2103,7 +2119,12 @@ export default function Match({
                       aria-selected={isActive}
                       aria-controls={`desktop-panel-${tab.id}`}
                       tabIndex={isActive ? 0 : -1}
-                      onClick={() => onTabChange(tab.id)}
+                      onClick={() => {
+                        if (tab.id === 'chat') {
+                          setChatFocusKey((k) => k + 1);
+                        }
+                        onTabChange(tab.id);
+                      }}
                       onKeyDown={(e) =>
                         handleTabKeyDown(e, index, desktopTabRefs, DESKTOP_SIDE_TABS)
                       }
@@ -2151,6 +2172,44 @@ export default function Match({
           </section>
         </div>
       </main>
+
+      {/* Mobile scroll-to-top button (fixed right-side above the Send bar across every page) */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => {
+            const reduceMotion =
+              typeof window !== 'undefined' &&
+              window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+          }}
+          aria-label="Scroll to top"
+          title="Back to top"
+          className="lg:hidden kb-focusable fixed right-6 z-30 inline-flex items-center justify-center w-8 h-8 rounded-full border opacity-85 hover:opacity-100 active:opacity-100 active:scale-95 transition-all"
+          style={{
+            bottom: 'calc(var(--kb-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 5.95rem)',
+            backgroundColor: 'var(--kb-control-bg)',
+            borderColor: 'var(--kb-border-strong)',
+            color: 'var(--kb-text)',
+            boxShadow: 'var(--kb-control-shadow)',
+            cursor: 'pointer',
+          }}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m18 15-6-6-6 6" />
+          </svg>
+        </button>
+      )}
 
       {/* Mobile / Tablet Bottom 5-Tab Bar */}
       <nav
