@@ -385,8 +385,8 @@ export default function Predict({
             }}
           >
             {[
-              { id: 'current', label: 'This cycle' },
-              { id: 'all', label: 'All cycles' },
+              { id: 'current', label: 'This match' },
+              { id: 'all', label: 'All time' },
             ].map((opt) => {
               const active = scope === opt.id;
               return (
@@ -419,7 +419,7 @@ export default function Predict({
             style={{ color: 'var(--kb-text-muted)' }}
           >
             {scope === 'current'
-              ? 'No predictions in this cycle yet.'
+              ? 'No predictions in this match yet.'
               : 'No predictions yet. Pick a run range for the next over above.'}
           </p>
         ) : (
