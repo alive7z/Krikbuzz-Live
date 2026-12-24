@@ -28,6 +28,49 @@ export default function Chat({
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
   const listRef = useRef(null);
+  const cardRef = useRef(null);
+  const [composerSticky, setComposerSticky] = useState(false);
+
+  // Mobile: keep composer in normal flow while above Fan Chat.
+  // Once Fan Chat shows a portion of messages on top, stick it above the footer.
+  // At the bottom of the card, CSS sticky releases it naturally.
+  useEffect(() => {
+    const updateSticky = () => {
+      if (typeof window === 'undefined' || window.innerWidth >= 1024) {
+        setComposerSticky(false);
+        return;
+      }
+
+      const card = cardRef.current;
+      if (!card) return;
+
+      const footerEl = document.querySelector('nav[aria-label="Match sections"]');
+      const footerHeight = footerEl?.getBoundingClientRect().height ?? 68;
+      const cardRect = card.getBoundingClientRect();
+
+      const enoughChatVisible = cardRect.top <= window.innerHeight - footerHeight - 220;
+      const beforeCardBottom = cardRect.bottom > window.innerHeight - footerHeight;
+      setComposerSticky(enoughChatVisible && beforeCardBottom);
+    };
+
+    let rafId = null;
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        updateSticky();
+      });
+    };
+
+    updateSticky();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [user, messages.length]);
 
   // Scroll only the inner chat list — never scrollIntoView (which jumps the whole page).
   useEffect(() => {
@@ -102,18 +145,40 @@ export default function Chat({
     sendMessage();
   }
 
+  const composerPositionClass = composerSticky
+    ? 'sticky bottom-[calc(var(--kb-bottom-nav-height)+env(safe-area-inset-bottom,0px))] lg:bottom-0 z-10'
+    : 'relative lg:sticky lg:bottom-0 lg:z-10';
+
   return (
-    <div className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] space-y-[var(--kb-space-4)]">
-      <div className="flex items-center justify-between gap-[var(--kb-space-2)]">
-        <h2
-          className="text-lg font-bold tracking-tight"
-          style={{ color: 'var(--kb-text)' }}
-        >
-          Fan Chat
-        </h2>
+    <div
+      ref={cardRef}
+      className="kb-surface-card p-[var(--kb-space-4)] sm:p-[var(--kb-space-6)] flex flex-col gap-[var(--kb-space-4)]"
+    >
+      <div
+        className="flex items-center justify-between gap-[var(--kb-space-2)] pb-3 border-b"
+        style={{ borderColor: 'var(--kb-border)' }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: 'var(--kb-status-ok)' }}
+            aria-hidden="true"
+          />
+          <h2
+            className="text-base sm:text-lg font-bold tracking-tight truncate"
+            style={{ color: 'var(--kb-text)' }}
+          >
+            Fan Chat
+          </h2>
+        </div>
         <span
-          className="text-xs font-medium"
-          style={{ color: 'var(--kb-text-muted)', fontVariantNumeric: 'tabular-nums' }}
+          className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium border shrink-0"
+          style={{
+            backgroundColor: 'var(--kb-surface-inset-soft)',
+            borderColor: 'var(--kb-border)',
+            color: 'var(--kb-text-secondary)',
+            fontVariantNumeric: 'tabular-nums',
+          }}
         >
           {messages.length} recent
         </span>
@@ -141,8 +206,8 @@ export default function Chat({
 
       <div
         ref={listRef}
-        className="overflow-y-auto kb-dark-scroll space-y-[var(--kb-space-2)] pr-1"
-        style={{ minHeight: '12rem', maxHeight: '22rem' }}
+        className="flex-1 lg:overflow-y-auto kb-dark-scroll space-y-[var(--kb-space-2)] pr-1 lg:max-h-[22rem]"
+        style={{ minHeight: '12rem' }}
         aria-live="polite"
         aria-label="Fan chat messages"
       >
@@ -167,62 +232,103 @@ export default function Chat({
           </div>
         ) : messages.length === 0 ? (
           <div
-            className="flex flex-col items-center justify-center text-center p-[var(--kb-space-6)]"
+            className="h-full flex flex-col items-center justify-center text-center p-[var(--kb-space-6)]"
             style={{
-              minHeight: '11rem',
+              minHeight: '12rem',
               borderRadius: 'var(--kb-radius-lg)',
-              backgroundColor: 'var(--kb-bg-elevated)',
+              backgroundColor: 'var(--kb-surface-inset-soft)',
               border: '1px solid var(--kb-border)',
             }}
           >
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center mb-2.5 border"
+              style={{
+                backgroundColor: 'var(--kb-bg-elevated)',
+                borderColor: 'var(--kb-border)',
+                color: 'var(--kb-text-muted)',
+              }}
+              aria-hidden="true"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </div>
             <p className="text-sm font-semibold" style={{ color: 'var(--kb-text)' }}>
               No messages yet
             </p>
-            <p className="mt-1 text-xs" style={{ color: 'var(--kb-text-secondary)' }}>
+            <p className="mt-1 text-xs" style={{ color: 'var(--kb-text-muted)' }}>
               Start the conversation for this match.
             </p>
           </div>
         ) : (
-          <ul className="space-y-[var(--kb-space-2)] list-none m-0 p-0">
+          <ul className="space-y-2.5 list-none m-0 p-0">
             {messages.map((msg) => {
               const isMine = user && msg.userId === user.id;
+              const initial = (msg.name || '?').trim().charAt(0).toUpperCase();
               return (
                 <li
                   key={msg.id}
-                  className="p-[var(--kb-space-3)]"
-                  style={{
-                    borderRadius: 'var(--kb-radius-md)',
-                    backgroundColor: isMine
-                      ? 'var(--kb-bat-tint)'
-                      : 'var(--kb-bg-elevated)',
-                    border: isMine
-                      ? '1px solid var(--kb-bat-border)'
-                      : '1px solid var(--kb-border)',
-                  }}
+                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
-                  <div className="flex items-baseline justify-between gap-[var(--kb-space-2)]">
-                    <span
-                      className="text-xs font-bold truncate"
-                      style={{ color: isMine ? 'var(--kb-focus)' : 'var(--kb-text)' }}
-                    >
-                      {msg.name}
-                    </span>
-                    <span
-                      className="text-[11px] shrink-0"
+                  <div
+                    className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl border ${
+                      isMine ? 'rounded-tr-md' : 'rounded-tl-md'
+                    }`}
+                    style={
+                      isMine
+                        ? {
+                            background: 'linear-gradient(135deg, var(--kb-bat-tint) 0%, var(--kb-bowl-tint) 100%)',
+                            borderColor: 'var(--kb-bat-border)',
+                          }
+                        : {
+                            backgroundColor: 'var(--kb-bg-elevated)',
+                            borderColor: 'var(--kb-border)',
+                          }
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        {!isMine && (
+                          <span
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold shrink-0"
+                            style={{
+                              backgroundColor: 'var(--kb-skeleton-strong)',
+                              color: 'var(--kb-text-secondary)',
+                            }}
+                            aria-hidden="true"
+                          >
+                            {initial}
+                          </span>
+                        )}
+                        <span
+                          className="text-[11px] font-semibold truncate"
+                          style={{
+                            color: isMine ? 'var(--kb-bat-text)' : 'var(--kb-text-secondary)',
+                          }}
+                        >
+                          {isMine ? 'You' : msg.name}
+                        </span>
+                      </span>
+                      <span
+                        className="text-[10px] shrink-0"
+                        style={{
+                          color: 'var(--kb-text-muted)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {formatTime(msg.createdAt)}
+                      </span>
+                    </div>
+                    <p
+                      className="mt-1 text-sm leading-relaxed"
                       style={{
-                        color: 'var(--kb-text-muted)',
-                        fontVariantNumeric: 'tabular-nums',
+                        color: 'var(--kb-text)',
+                        overflowWrap: 'anywhere',
                       }}
                     >
-                      {formatTime(msg.createdAt)}
-                    </span>
+                      {msg.text}
+                    </p>
                   </div>
-                  <p
-                    className="mt-1 text-sm leading-snug"
-                    style={{ color: 'var(--kb-text)', overflowWrap: 'anywhere' }}
-                  >
-                    {msg.text}
-                  </p>
                 </li>
               );
             })}
@@ -230,46 +336,64 @@ export default function Chat({
         )}
       </div>
 
-      {/* Composer or login CTA */}
+      {/* Composer or login CTA (sticks only after Fan Chat shows messages on top; releases at card bottom) */}
       {!user ? (
         <div
-          className="p-[var(--kb-space-4)] flex flex-wrap items-center justify-between gap-[var(--kb-space-3)]"
+          className={`mt-auto ${composerPositionClass} -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)]`}
           style={{
-            borderRadius: 'var(--kb-radius-lg)',
-            backgroundColor: 'var(--kb-bg-elevated)',
-            border: '1px solid var(--kb-border)',
+            backgroundColor: 'var(--kb-card)',
+            borderColor: 'var(--kb-border)',
           }}
         >
-          <span className="text-sm" style={{ color: 'var(--kb-text-secondary)' }}>
-            Log in to join the live chat.
-          </span>
-          <div className="flex items-center gap-[var(--kb-space-2)]">
-            <button
-              type="button"
-              onClick={() => onOpenAuth?.('login')}
-              className="kb-btn-primary"
-              style={{
-                padding: 'var(--kb-space-2) var(--kb-space-4)',
-                fontSize: '0.875rem',
-              }}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAuth?.('signup')}
-              className="kb-btn-secondary"
-              style={{
-                padding: 'var(--kb-space-2) var(--kb-space-4)',
-                fontSize: '0.8125rem',
-              }}
-            >
-              Sign up
-            </button>
+          <div
+            className="p-2.5 pl-3.5 flex items-center justify-between gap-2.5 rounded-full border"
+            style={{
+              backgroundColor: 'var(--kb-surface-inset-soft)',
+              borderColor: 'var(--kb-border)',
+            }}
+          >
+            <span className="text-xs sm:text-sm font-medium truncate" style={{ color: 'var(--kb-text-secondary)' }}>
+              Log in to join the chat
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('login')}
+                className="kb-focusable rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors"
+                style={{
+                  minHeight: '2.15rem',
+                  backgroundColor: 'var(--kb-bat-tint)',
+                  borderColor: 'var(--kb-bat-border)',
+                  color: 'var(--kb-bat-text)',
+                  cursor: 'pointer',
+                }}
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('signup')}
+                className="kb-btn-secondary"
+                style={{
+                  minHeight: '2.15rem',
+                  padding: '0.35rem 0.85rem',
+                  fontSize: '0.75rem',
+                }}
+              >
+                Sign up
+              </button>
+            </div>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-[var(--kb-space-2)]">
+        <form
+          onSubmit={handleSubmit}
+          className={`mt-auto ${composerPositionClass} -mx-[var(--kb-space-4)] sm:-mx-[var(--kb-space-6)] -mb-[var(--kb-space-4)] sm:-mb-[var(--kb-space-6)] px-[var(--kb-space-4)] sm:px-[var(--kb-space-6)] py-[var(--kb-space-3)] border-t rounded-b-[var(--kb-radius-xl)] space-y-[var(--kb-space-2)]`}
+          style={{
+            backgroundColor: 'var(--kb-card)',
+            borderColor: 'var(--kb-border)',
+          }}
+        >
           {error && (
             <div
               className="kb-notice flex flex-wrap items-center justify-between gap-[var(--kb-space-2)]"
@@ -290,7 +414,13 @@ export default function Chat({
             </div>
           )}
 
-          <div className="flex items-center gap-[var(--kb-space-2)]">
+          <div
+            className="flex items-center gap-2 rounded-full border pl-4 pr-1.5 py-1.5"
+            style={{
+              backgroundColor: 'var(--kb-bg-elevated)',
+              borderColor: 'var(--kb-border-strong)',
+            }}
+          >
             <label htmlFor="chat-message-input" className="sr-only">
               Chat message
             </label>
@@ -304,17 +434,32 @@ export default function Chat({
               }}
               maxLength={MAX_MESSAGE_LENGTH}
               disabled={sending}
-              placeholder="Say something about the match…"
-              className="kb-input min-w-0 flex-1"
+              placeholder="Write a message…"
+              className="min-w-0 flex-1 bg-transparent border-none outline-none text-sm sm:text-[0.9375rem] placeholder:text-[var(--kb-text)] placeholder:opacity-85"
+              style={{ color: 'var(--kb-text)', minHeight: '2.25rem' }}
               autoComplete="off"
             />
             <button
               type="submit"
               disabled={sending || !text.trim()}
+              aria-label={sending ? 'Sending message' : 'Send message'}
               className="kb-btn-primary shrink-0"
-              style={{ minHeight: '2.9rem', paddingInline: 'var(--kb-space-4)' }}
+              style={{
+                minHeight: '2.25rem',
+                padding: '0.4rem 0.95rem',
+                fontSize: '0.75rem',
+                opacity: sending || !text.trim() ? 0.55 : 1,
+                cursor: sending || !text.trim() ? 'not-allowed' : 'pointer',
+              }}
             >
-              {sending && <span className="kb-spinner" aria-hidden="true" />}
+              {sending ? (
+                <span className="kb-spinner" style={{ width: '0.85rem', height: '0.85rem' }} aria-hidden="true" />
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M22 2 11 13" />
+                  <path d="M22 2 15 22l-4-9-9-4 20-7z" />
+                </svg>
+              )}
               <span>{sending ? 'Sending' : 'Send'}</span>
             </button>
           </div>
