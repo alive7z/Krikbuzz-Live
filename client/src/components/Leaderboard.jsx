@@ -169,23 +169,11 @@ export default function Leaderboard({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className="text-sm font-semibold truncate"
-                      style={{ color: 'var(--kb-text)' }}
-                      title={row.name}
+                      style={{ color: isMe ? 'var(--kb-bat-text)' : 'var(--kb-text)' }}
+                      title={isMe ? 'You!' : row.name}
                     >
-                      {row.name}
+                      {isMe ? 'You!' : row.name}
                     </span>
-                    {isMe && (
-                      <span
-                        className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full leading-none"
-                        style={{
-                          backgroundColor: 'var(--kb-bat-tint)',
-                          border: '1px solid var(--kb-bat-border)',
-                          color: 'var(--kb-bat-text)',
-                        }}
-                      >
-                        You
-                      </span>
-                    )}
                     {row.currentStreak > 0 && (
                       <span
                         className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none"
