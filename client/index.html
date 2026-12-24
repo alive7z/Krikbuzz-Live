@@ -4,18 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#050a12" />
-    <script>
-      (function () {
-        var t = 'dark';
-        try {
-          var saved = localStorage.getItem('krikbuzz_theme');
-          if (saved === 'dark' || saved === 'light') t = saved;
-        } catch (e) {}
-        document.documentElement.setAttribute('data-theme', t);
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', t === 'dark' ? '#050a12' : '#f5f7fb');
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <meta
       name="description"
