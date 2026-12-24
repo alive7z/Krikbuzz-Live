@@ -8,6 +8,14 @@ A real-time T20 cricket companion built for fans who want live scores, ball-by-b
 
 ---
 
+## Screenshots
+
+| Aurora Dark | Daylight Light |
+| :---: | :---: |
+| <img src="docs/screenshots/aurora-dark.png" alt="Krikbuzz Live mobile UI in Aurora dark theme" width="290" /> | <img src="docs/screenshots/daylight-light.png" alt="Krikbuzz Live mobile UI in Daylight light theme" width="290" /> |
+
+---
+
 ## Why I Built It This Way (3 Core Rules)
 
 Most live sports demos look fine until someone drops their Wi-Fi, clicks twice on a button, or asks an AI a tricky question. Everything in this repo follows three simple rules:
