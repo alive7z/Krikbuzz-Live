@@ -175,8 +175,11 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
     }
   }
 
-  const label =
-    permission === 'denied'
+  const label = busy
+    ? subscribed
+      ? 'Turning off...'
+      : 'Enabling...'
+    : permission === 'denied'
       ? 'Blocked'
       : subscribed
         ? 'Alerts On'
@@ -188,8 +191,17 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
         type="button"
         onClick={handleToggle}
         disabled={busy}
+        aria-busy={busy}
         aria-pressed={subscribed}
-        aria-label={subscribed ? 'Turn off match push alerts' : 'Turn on match push alerts'}
+        aria-label={
+          busy
+            ? subscribed
+              ? 'Turning off match push alerts'
+              : 'Enabling match push alerts'
+            : subscribed
+              ? 'Turn off match push alerts'
+              : 'Turn on match push alerts'
+        }
         className="kb-focusable kb-icon-btn px-2 text-xs font-semibold"
         style={{
           backgroundImage: subscribed ? 'var(--kb-accent-gradient)' : 'none',
@@ -199,10 +211,24 @@ export default function PushAlertToggle({ token, user, onUnauthorized }) {
               ? 'var(--kb-text-muted)'
               : 'var(--kb-text)',
           cursor: busy ? 'wait' : 'pointer',
+          opacity: busy ? 0.85 : 1,
         }}
         title={hint || (iosNeedsInstall ? 'Add to Home Screen for iOS alerts' : 'Wicket & milestone alerts')}
       >
-        <BellIcon active={subscribed} />
+        {busy ? (
+          <span
+            className="kb-spinner"
+            aria-hidden="true"
+            style={{
+              width: '0.875rem',
+              height: '0.875rem',
+              borderColor: 'var(--kb-border-strong)',
+              borderTopColor: 'currentColor',
+            }}
+          />
+        ) : (
+          <BellIcon active={subscribed} />
+        )}
         <span className="hidden md:inline">{label}</span>
       </button>
 
