@@ -11,6 +11,13 @@ export const ABUSE_TERMS_EN = Object.freeze([
   'cunt',
   'nigger',
   'faggot',
+  'idiot',
+  'idiots',
+  'moron',
+  'dumbass',
+  'useless loser',
+  'family is trash',
+  'find where you live',
   'kill yourself',
   'i will kill you',
 ]);
